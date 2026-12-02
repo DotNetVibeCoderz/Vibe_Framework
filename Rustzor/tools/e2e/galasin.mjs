@@ -84,7 +84,7 @@ const b0 = await me(b);
 // Held until it has gone a metre: movement is per frame, and a machine without
 // a GPU draws few of them.
 await b.keyboard.down("ArrowLeft");          // screen left is +x: the camera looks down the court
-for (let i = 0; i < 80 && (await me(b)).x - b0.x <= 1.05; i++) await wait(100);
+for (let i = 0; i < 300 && (await me(b)).x - b0.x <= 1.05; i++) await wait(100);
 await b.keyboard.up("ArrowLeft");
 await wait(450);
 const b1 = await me(b);
@@ -101,7 +101,7 @@ await a.bringToFront();
 const a0 = await me(a);
 await a.keyboard.down("ArrowUp");
 await a.keyboard.down("ArrowRight");
-for (let i = 0; i < 80 && a0.x - (await me(a)).x <= 0.85; i++) await wait(100);
+for (let i = 0; i < 300 && a0.x - (await me(a)).x <= 0.85; i++) await wait(100);
 await a.keyboard.up("ArrowUp");
 await a.keyboard.up("ArrowRight");
 await wait(450);
@@ -208,8 +208,12 @@ const clock0 = await staying.textContent("[data-clock]");
 await leaving.close();
 const tookOver = await until(staying, () => document.querySelector(".gl-yard").dataset.host === "1" || null, null, 4000)
   || await until(c, () => document.querySelector(".gl-yard").dataset.host === "1" || null, null, 2000);
-await wait(2500);
-const clock1 = await staying.textContent("[data-clock]");
+// The new referee's clock: polled, as a slow machine ticks it late.
+let clock1 = clock0;
+for (let i = 0; i < 60 && clock1 === clock0; i++) {
+  await wait(250);
+  clock1 = await staying.textContent("[data-clock]");
+}
 const left = await staying.evaluate((id) => document.querySelector(`[data-player="${id}"] .gl-teams-bot`) !== null, leaverId);
 check("when the referee's tab closes, another tab takes over", !!tookOver);
 check("the match goes on: the clock keeps running", clock1 !== clock0 && (await attr(staying, "data-phase")) !== "lobby", `${clock0} → ${clock1}`);

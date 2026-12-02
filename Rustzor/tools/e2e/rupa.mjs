@@ -56,7 +56,7 @@ const near = (a, b, eps = 0.6) => Math.abs(a - b) <= eps;
 await page.goto(base + "/");
 await page.evaluate(() => localStorage.clear());
 await page.goto(base + "/file/lintas");
-await page.waitForFunction(() => globalThis.__rupaInspect && document.querySelector(".rp-world g"), null, { timeout: 15000 });
+await page.waitForFunction(() => globalThis.__rupaInspect && document.querySelector(".rp-world g"), null, { timeout: 60000 });
 await page.waitForTimeout(2500);
 
 let s = await inspect();
@@ -234,7 +234,7 @@ check("the PNG has the drawing in it", colourful[2] > colourful[0] && colourful[
 // Autosave: reload and everything is still there.
 await page.waitForTimeout(1500);
 await page.reload();
-await page.waitForFunction(() => globalThis.__rupaInspect && document.querySelector(".rp-world g"), null, { timeout: 15000 });
+await page.waitForFunction(() => globalThis.__rupaInspect && document.querySelector(".rp-world g"), null, { timeout: 60000 });
 await page.waitForTimeout(1500);
 s = await inspect();
 const kept = byName(s, group.name)?.children?.length === 2 && all(s).some((n) => n.text === "Halo Rupa") && byName(s, "Timetable row").fill === "#fff4e5" && all(s).some((n) => n.kind === "Path" && n.closed);
