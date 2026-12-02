@@ -22,6 +22,14 @@ Newest first. Each entry says what was built and how it was checked.
   (`--enable-unsafe-swiftshader`) or WebGPU, not both: with `RZ_NO_GPU=1` the WebGPU
   canvas check and `graphics.mjs` are skipped and say so; compute is still checked.
   Green from `c77a7a4`.
+- **Published by hand.** The tag `rustzor-v0.1.0-preview.4` ran the publish
+  workflow; its tests passed, and nuget.org refused the push (403: the
+  `NUGET_API_KEY` repository secret is invalid or expired). The 45 packages that
+  workflow built and tested (its `rustzor-packages-0.1.0-preview.4` artifact) were
+  pushed from this machine with the local key, foundations first. The secret needs
+  renewing before the next release. The VS Code extension 0.2.0 (`rustzor-vscode`
+  artifact, also in `artifacts/`) is not on the Marketplace yet: there is no
+  Marketplace token here.
 - Verified before tagging: `pack.sh` (45 packages), `package-smoke.sh` and
   `tooling-smoke.sh` at 0.1.0-preview.4; `bcl.sh`; `aot.sh`; `components.mjs`,
   `browser-apis.mjs`, `graphics.mjs`, `hotreload.mjs`, `debug.mjs` and
