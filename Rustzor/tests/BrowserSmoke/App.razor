@@ -224,6 +224,8 @@
         try { await Gpu.ComputeAsync("fn main( {", new float[] { 1 }, 1, 1); }
         catch (Exception e) { error = e.Message; }
         Equal(true, error?.StartsWith("WGSL:") == true, "a shader error is reported: " + error);
+        if (Js.Call("js.eval", Js.Args("code", "mocks.noGpu")).AsBool())
+            return $"{info.Vendor} {info.Architecture} {info.Description}".Trim() + " (compute only: RZ_NO_GPU=1 leaves out the shader canvas)";
         // One that never reads its parameters: the layout is fixed, so it is fine.
         using (var still = await ShaderCanvas.CreateAsync(_shader, "@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }"))
             still.Draw(0);

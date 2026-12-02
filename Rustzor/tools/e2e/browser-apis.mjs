@@ -220,7 +220,10 @@ await page.goto(base);
 await page.waitForSelector("#run");
 
 // A one-second red clip to play, and whether there is a GPU to compute on.
-await page.evaluate(async () => {
+// RZ_NO_GPU=1 (the CI runner): WebGPU on a canvas is left out; software Vulkan
+// there drops the WebGPU instance when a canvas is configured or read.
+const noGpu = process.env.RZ_NO_GPU === "1";
+await page.evaluate(async (noGpu) => {
   const c = Object.assign(document.createElement("canvas"), { width: 64, height: 48 });
   const g = c.getContext("2d");
   // Headless Chrome 158 records no frames as VP8, the default for webm.
@@ -237,7 +240,8 @@ await page.evaluate(async () => {
   await stopped;
   mocks.clip = URL.createObjectURL(new Blob(parts, { type: mimeType }));
   mocks.hasGpu = !!(await navigator.gpu?.requestAdapter());
-});
+  mocks.noGpu = noGpu;
+}, noGpu);
 
 await page.click("#run");
 await page.waitForFunction(() => document.querySelector("#state").textContent === "done", null, { timeout: 180000 });
