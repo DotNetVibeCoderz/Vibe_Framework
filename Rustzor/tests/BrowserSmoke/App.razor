@@ -236,7 +236,10 @@
         return $"{info.Vendor} {info.Architecture} {info.Description}".Trim() + (drawn ? "" : " (shader canvas drawn, not read back: this browser cannot read a WebGPU canvas)");
     }
 
-    private static bool NoWebGl2 => !Js.Call("js.eval", Js.Args("code", "mocks.hasWebGl2")).AsBool();
+    // Asked only here, after the WebGPU checks: on a machine without a GPU a
+    // WebGL context that cannot be made restarts Chrome's GPU process, and
+    // WebGPU's instance with it.
+    private static bool NoWebGl2 => !Js.Call("js.eval", Js.Args("code", "!!document.createElement('canvas').getContext('webgl2')")).AsBool();
 
     private async Task<string> XrPoses()
     {

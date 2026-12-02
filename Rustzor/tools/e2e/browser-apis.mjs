@@ -237,7 +237,6 @@ await page.evaluate(async () => {
   await stopped;
   mocks.clip = URL.createObjectURL(new Blob(parts, { type: mimeType }));
   mocks.hasGpu = !!(await navigator.gpu?.requestAdapter());
-  mocks.hasWebGl2 = !!document.createElement("canvas").getContext("webgl2");
 });
 
 await page.click("#run");
