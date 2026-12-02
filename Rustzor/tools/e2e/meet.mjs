@@ -90,7 +90,7 @@ await a.click('button[aria-label="Next story"]');
 check("the rundown moves for everyone", (await until(b, () => document.querySelector(".rundown li.now .slug")?.textContent === "HARGA-CAKALANG")) === true);
 
 // Talking: the fake microphone beeps, so a tally lamp lights at some point.
-check("an active speaker gets the tally", !!(await until(a, () => document.querySelector(".tile.on-air"), null, 8000)));
+check("an active speaker gets the tally", !!(await until(a, () => document.querySelector(".tile.on-air"), null, 30000)));
 
 await a.click("#ctl-rec");
 check("recording is announced to the others", !!(await until(b, () => document.querySelector(".notice-rec"))));

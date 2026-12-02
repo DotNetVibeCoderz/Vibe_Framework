@@ -231,8 +231,13 @@ check("the note survives a reload", (await page.locator(".bn-note").innerText())
 await page.click('.bn-views > .bn-ibtn');
 check("the saved view survives a reload", (await page.locator('.bn-viewlist [data-view="Filter bank"]').count()) === 1);
 await page.click('.bn-viewlist [data-view="Filter bank"]');
-await page.waitForTimeout(1500);
-const cam2 = await bn(() => ({ ...globalThis.__bn.V.cam }));
+// The camera eases there over a few frames; a machine without a GPU draws about one a second.
+let cam2;
+for (let i = 0; i < 60; i++) {
+  await page.waitForTimeout(250);
+  cam2 = await bn(() => ({ ...globalThis.__bn.V.cam }));
+  if (Math.abs(cam2.yaw - cam.yaw) < 0.01 && Math.abs(cam2.dist - cam.dist) / cam.dist < 0.01) break;
+}
 check("opening it brings the camera back", Math.abs(cam2.yaw - cam.yaw) < 0.01 && Math.abs(cam2.dist - cam.dist) / cam.dist < 0.01, `yaw ${cam.yaw.toFixed(3)}/${cam2.yaw.toFixed(3)}, dist ${cam.dist.toFixed(1)}/${cam2.dist.toFixed(1)}`);
 const acksKept = await bn(() => [...globalThis.__bn.R.acks].some((k) => k.startsWith("RW-2.temp@")));
 check("acknowledgements survive a reload", acksKept);
@@ -268,8 +273,10 @@ check("the alarm CSV has every alarm of the day", alarmsCsv.text.trim().split(/\
 await page.click('.bn-nav a[href=""]');
 await ready();
 await page.click('.bn-tools .bn-seg button:has-text("EN")');
-await page.waitForTimeout(300);
-check("English switches the whole room", (await page.locator('.bn-tabs [data-tab="alarms"]').innerText()).includes("Alarms") && (await page.locator(".bn-jar-name").first().innerText()) === "Raw");
+await page.waitForFunction(() => document.querySelector('.bn-tabs [data-tab="alarms"]')?.innerText.includes("Alarms") && document.querySelector(".bn-jar-name")?.innerText === "Raw", null, { timeout: 15000 }).catch(() => {});
+const tabText = await page.locator('.bn-tabs [data-tab="alarms"]').innerText();
+const jarText = await page.locator(".bn-jar-name").first().innerText();
+check("English switches the whole room", tabText.includes("Alarms") && jarText === "Raw", `${tabText.replace(/\s+/g, " ")} / ${jarText}`);
 await page.click('.bn-tools .bn-seg button:has-text("ID")');
 await page.click('[data-speed="60"]');
 await bn(() => { globalThis.__bn.V.frames.length = 0; });

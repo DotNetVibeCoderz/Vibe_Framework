@@ -81,12 +81,19 @@ check("no bots were added", (await a.locator(".gl-teams li").count()) === 2 && (
 // ── 3. moving, and the other tab seeing it ───────────────────────────
 await b.bringToFront();
 const b0 = await me(b);
+// Held until it has gone a metre: movement is per frame, and a machine without
+// a GPU draws few of them.
 await b.keyboard.down("ArrowLeft");          // screen left is +x: the camera looks down the court
-await wait(450);
+for (let i = 0; i < 80 && (await me(b)).x - b0.x <= 1.05; i++) await wait(100);
 await b.keyboard.up("ArrowLeft");
 await wait(450);
 const b1 = await me(b);
-const seen = await ent(a, bId);
+// The other tab hears of it over the network: give it a moment.
+let seen = await ent(a, bId);
+for (let i = 0; i < 50 && !(Math.abs(seen.x - b1.x) < 0.12 && Math.abs(seen.z - b1.z) < 0.12); i++) {
+  await wait(100);
+  seen = await ent(a, bId);
+}
 check("the arrow keys move the attacker", b1.x - b0.x > 1.0 && Math.abs(b1.z - b0.z) < 0.05, `x ${b0.x.toFixed(2)} → ${b1.x.toFixed(2)}`);
 check("the other tab draws the move where it ended", Math.abs(seen.x - b1.x) < 0.12 && Math.abs(seen.z - b1.z) < 0.12, `seen ${seen.x.toFixed(2)}, ${seen.z.toFixed(2)}`);
 
@@ -94,12 +101,16 @@ await a.bringToFront();
 const a0 = await me(a);
 await a.keyboard.down("ArrowUp");
 await a.keyboard.down("ArrowRight");
-await wait(400);
+for (let i = 0; i < 80 && a0.x - (await me(a)).x <= 0.85; i++) await wait(100);
 await a.keyboard.up("ArrowUp");
 await a.keyboard.up("ArrowRight");
 await wait(450);
 const a1 = await me(a);
-const aSeen = await ent(b, aId);
+let aSeen = await ent(b, aId);
+for (let i = 0; i < 50 && !(Math.abs(aSeen.z) < 0.02 && Math.abs(aSeen.x - a1.x) < 0.12); i++) {
+  await wait(100);
+  aSeen = await ent(b, aId);
+}
 check("a guard slides along the line and cannot leave it", a1.z === 0 && a0.x - a1.x > 0.8, `x ${a0.x.toFixed(2)} → ${a1.x.toFixed(2)}, z ${a1.z}`);
 check("the attacker's tab sees the guard on the line", Math.abs(aSeen.z) < 0.02 && Math.abs(aSeen.x - a1.x) < 0.12);
 
@@ -147,8 +158,12 @@ for (let i = 0; i < 2; i++) {
 const ended = (await phaseIs(a, "end", 3000)) && (await phaseIs(b, "end", 2000));
 check("the first to the target wins: the match ends in both tabs", ended && (await score(b, "m")) === 3);
 check("the result is announced", ((await b.textContent('[data-banner="end"]')) ?? "").includes("Merah menang"));
-await wait(500);
-const anims = [(await ent(b, aId))?.anim, (await ent(a, bId))?.anim];
+let anims = [];
+for (let i = 0; i < 50; i++) {
+  await wait(100);
+  anims = [(await ent(b, aId))?.anim, (await ent(a, bId))?.anim];
+  if (anims[0] === "Cheer" && anims[1] === "Sad") break;
+}
 check("the winner cheers and the loser hangs their head", anims[0] === "Cheer" && anims[1] === "Sad", anims.join(" / "));
 check("after the result everyone is back on the sign-up sheet", (await phaseIs(a, "lobby", 10000)) && (await phaseIs(b, "lobby", 2000)));
 

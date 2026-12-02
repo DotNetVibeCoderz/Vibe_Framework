@@ -69,7 +69,9 @@ for (const name of wanted) {
   try {
     if (s.server) {
       const dir = join(root, "samples", name, "Server");
-      server = spawn("dotnet", [join(dir, "bin", config, "net10.0", s.server + ".dll"), "--urls", base], { cwd: dir, stdio: "ignore" });
+      // The client of the same configuration: the server looks in Debug by default.
+      const client = join(root, "samples", name, "Client", "bin", config, "net10.0", "wwwroot");
+      server = spawn("dotnet", [join(dir, "bin", config, "net10.0", s.server + ".dll"), "--urls", base, "--ClientRoot", client], { cwd: dir, stdio: "ignore" });
     } else {
       const site = join(root, "samples", name, "bin", config, "net10.0", "wwwroot");
       if (!existsSync(site)) throw new Error(`${site} is missing: build the solution first (-c ${config})`);
