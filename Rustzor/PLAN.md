@@ -67,7 +67,7 @@ In this order. An item is marked **Done** only when `Progress.md` says how it wa
 
 | # | Deliverable | Notes |
 | --- | --- | --- |
-| 6.1 | Sample e2e scripts in CI | **Done** (2026-12-02; the workflow has not run on GitHub yet). One runner that builds, serves and checks every sample |
+| 6.1 | Sample e2e scripts in CI | **Done** (2026-12-02; green on GitHub 2026-12-03). One runner that builds, serves and checks every sample |
 | 6.2 | Move the RustNetRuntime pin to a current commit | **Done** (2026-12-03, `1564247`). Every e2e script passes on it; runtime size recorded |
 | 6.3 | Smoke tests for the browser libraries nothing exercises | **Done** (2026-12-02). Workers, Notifications, Push, BackgroundSync, OffscreenCanvas, Video, Sensors, WebGPU, WebXR, Bluetooth, USB, Serial, HID, NFC. Device APIs run against mocks and the docs say "not tested on hardware" |
 | 6.4 | Missing components | **Done** (2026-12-02). `DataAnnotationsValidator`, `InputRadio(Group)`, `InputFile`, `Virtualize`, `HeadContent`/`HeadOutlet`, `SectionOutlet`/`SectionContent`, `ValidationMessage For`, route constraints |

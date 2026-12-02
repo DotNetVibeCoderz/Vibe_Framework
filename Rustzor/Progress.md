@@ -13,6 +13,15 @@ Newest first. Each entry says what was built and how it was checked.
   packages). `rustzor new` installs the templates of its own version when another
   version is installed (it used to keep using the old one, which made a project
   that the packages it then added did not restore with).
+- **CI on GitHub** (Linux, no GPU) now runs every e2e script, and found: `rustzor
+  serve` on Linux and macOS looked for its site under `bin\Debug/...` (MSBuild's
+  `OutDir` has backslashes everywhere), fixed; header text in BclCheck ends lines with
+  the OS's newline; the ApiPlayground server needs the client of its configuration;
+  several sample checks waited a fixed time where a software-rendered frame takes a
+  second (now polled with a deadline). Chrome there runs WebGL with SwiftShader
+  (`--enable-unsafe-swiftshader`) or WebGPU, not both: with `RZ_NO_GPU=1` the WebGPU
+  canvas check and `graphics.mjs` are skipped and say so; compute is still checked.
+  Green from `c77a7a4`.
 - Verified before tagging: `pack.sh` (45 packages), `package-smoke.sh` and
   `tooling-smoke.sh` at 0.1.0-preview.4; `bcl.sh`; `aot.sh`; `components.mjs`,
   `browser-apis.mjs`, `graphics.mjs`, `hotreload.mjs`, `debug.mjs` and
@@ -64,7 +73,7 @@ Newest first. Each entry says what was built and how it was checked.
   `loket`, `galasin`, `bening`) or `pages.mjs` over its routes. `rustzor-ci.yml` (in
   `eng/workflows` and the monorepo's `.github/workflows`) builds the runtime and the
   solution, then runs `tests/bcl.sh`, `tests/aot.sh`, `components.mjs`,
-  `browser-apis.mjs` and `samples.mjs`. Not yet run on GitHub: that needs a push.
+  `browser-apis.mjs` and `samples.mjs`; green on GitHub from 2026-12-03.
 - **6.3 Browser libraries.** `tests/BrowserSmoke` + `tools/e2e/browser-apis.mjs`
   exercise the fourteen libraries nothing did: Workers, Notifications, Push,
   BackgroundSync (through the real service worker, `Rustzor.Sdk/build/service-worker.js`,
