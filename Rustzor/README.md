@@ -6,11 +6,11 @@
 
 ![Arus, a live power-grid dashboard written in C# and running on Rustzor](docs/images/sample-dashboard.png)
 
-Rustzor is a web platform for C#. You write Razor components and ordinary C#; `dotnet build` turns them into a static site. In the browser, [RustNetRuntime](https://github.com/DotNetVibeCoderz/Vibe_Runtime) loads your assemblies and runs them. RustNetRuntime is an ECMA-335 runtime written in Rust: the IL interpreter, the garbage collector and the base class library are Rust, compiled to one WebAssembly module of about 1.8 MB. There is no Mono and no server-side runtime.
+Rustzor is a web platform for C#. You write Razor components and ordinary C#; `dotnet build` turns them into a static site. In the browser, [RustNetRuntime](https://github.com/DotNetVibeCoderz/Vibe_Runtime) loads your assemblies and runs them. RustNetRuntime is an ECMA-335 runtime written in Rust: the IL interpreter, the garbage collector and the base class library are Rust, compiled to one WebAssembly module of about 2.7 MB (about 770 KB compressed, cached after the first visit). There is no Mono and no server-side runtime.
 
 The programming model is Blazor's: `.razor` files, `@code`, `@bind`, `EventCallback`, routing, layouts, dependency injection and forms. Around it sit a component kit, a C# library for each browser API, frameworks for data, games, graphics and AI, integrations with popular JavaScript UI and chart libraries, and clients for SignalR and gRPC-Web.
 
-> **Preview.** This is `0.1.0-preview.4`. The core works and is tested app by app (six sample apps and twenty-one generated templates run in Chrome), but APIs may change before 1.0. See [what is not supported yet](docs/en/limitations.md).
+> **Preview.** This is `0.1.0-preview.4`. The core works and is tested app by app (thirteen sample apps, the API Playground and twenty-one generated templates run in Chrome, and CI runs the samples on every push), but APIs may change before 1.0. See [what is not supported yet](docs/en/limitations.md).
 
 ## Start an app
 

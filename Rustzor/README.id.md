@@ -6,11 +6,11 @@
 
 ![Arus, dashboard jaringan listrik real-time yang ditulis dengan C# dan berjalan di Rustzor](docs/images/sample-dashboard.png)
 
-Rustzor adalah platform web untuk C#. Anda menulis Razor component dan kode C# biasa; `dotnet build` mengubahnya menjadi situs statis. Di browser, [RustNetRuntime](https://github.com/DotNetVibeCoderz/Vibe_Runtime) memuat assembly Anda lalu menjalankannya. RustNetRuntime adalah runtime ECMA-335 yang ditulis dengan Rust: IL interpreter, garbage collector, dan base class library-nya semuanya Rust, dikompilasi menjadi satu modul WebAssembly berukuran sekitar 1,8 MB. Tidak ada Mono dan tidak ada runtime di sisi server.
+Rustzor adalah platform web untuk C#. Anda menulis Razor component dan kode C# biasa; `dotnet build` mengubahnya menjadi situs statis. Di browser, [RustNetRuntime](https://github.com/DotNetVibeCoderz/Vibe_Runtime) memuat assembly Anda lalu menjalankannya. RustNetRuntime adalah runtime ECMA-335 yang ditulis dengan Rust: IL interpreter, garbage collector, dan base class library-nya semuanya Rust, dikompilasi menjadi satu modul WebAssembly berukuran sekitar 2,7 MB (sekitar 770 KB terkompresi, di-cache setelah kunjungan pertama). Tidak ada Mono dan tidak ada runtime di sisi server.
 
 Model pemrogramannya sama dengan Blazor: file `.razor`, `@code`, `@bind`, `EventCallback`, routing, layout, dependency injection, dan form. Di sekelilingnya tersedia component kit, library C# untuk setiap API browser, framework untuk data, game, grafis, dan AI, integrasi dengan library UI dan chart JavaScript populer, serta client untuk SignalR dan gRPC-Web.
 
-> **Preview.** Ini adalah versi `0.1.0-preview.4`. Bagian inti sudah berfungsi dan diuji per aplikasi (enam sample app dan dua puluh satu template hasil generate berjalan di Chrome), tetapi API masih bisa berubah sebelum 1.0. Lihat [apa saja yang belum didukung](docs/id/limitations.md).
+> **Preview.** Ini adalah versi `0.1.0-preview.4`. Bagian inti sudah berfungsi dan diuji per aplikasi (tiga belas sample app, API Playground, dan dua puluh satu template hasil generate berjalan di Chrome, dan CI menjalankan sampel-sampelnya di setiap push), tetapi API masih bisa berubah sebelum 1.0. Lihat [apa saja yang belum didukung](docs/id/limitations.md).
 
 ## Memulai aplikasi
 
