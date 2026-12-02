@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+
+  <Commands package="guidRustzorPackage">
+    <Groups>
+      <Group guid="guidRustzorCommands" id="RustzorDebugGroup" priority="0x0110">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_DEBUG" />
+      </Group>
+    </Groups>
+    <Buttons>
+      <Button guid="guidRustzorCommands" id="DebugInBrowser" priority="0x0100" type="Button">
+        <Parent guid="guidRustzorCommands" id="RustzorDebugGroup" />
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <CommandFlag>AllowParams</CommandFlag>
+        <Strings>
+          <ButtonText>Debug Rustzor App in Browser</ButtonText>
+          <CanonicalName>.Rustzor.DebugInBrowser</CanonicalName>
+          <LocCanonicalName>.Rustzor.DebugInBrowser</LocCanonicalName>
+        </Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+
+  <Symbols>
+    <GuidSymbol name="guidRustzorPackage" value="{b6e66759-0ecd-40e9-b0b2-865dd495c0f6}" />
+    <GuidSymbol name="guidRustzorCommands" value="{e138bdcc-6bdb-42f8-a8a4-d712b24b54d3}">
+      <IDSymbol name="RustzorDebugGroup" value="0x1020" />
+      <IDSymbol name="DebugInBrowser" value="0x0100" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>

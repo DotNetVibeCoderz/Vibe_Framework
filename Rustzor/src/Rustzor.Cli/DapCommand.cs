@@ -72,6 +72,7 @@ internal sealed class DapAdapter
                 {
                     var body = Encoding.UTF8.GetString(buffer.GetRange(headerEnd + 4, length).ToArray());
                     buffer.RemoveRange(0, headerEnd + 4 + length);
+                    Log("<- " + body);
                     var message = JsonNode.Parse(body)!.AsObject();
                     try
                     {
@@ -94,6 +95,15 @@ internal sealed class DapAdapter
         }
     }
 
+    /// <summary>RUSTZOR_DAP_LOG=&lt;file&gt;: every message both ways, for when an editor and the adapter disagree.</summary>
+    private static readonly string? LogFile = Environment.GetEnvironmentVariable("RUSTZOR_DAP_LOG");
+
+    private static void Log(string line)
+    {
+        if (string.IsNullOrEmpty(LogFile)) return;
+        lock (typeof(DapAdapter)) File.AppendAllText(LogFile, DateTime.Now.ToString("HH:mm:ss.fff ") + line + Environment.NewLine);
+    }
+
     private static int IndexOf(List<byte> haystack, byte[] needle)
     {
         for (var i = 0; i + needle.Length <= haystack.Count; i++)
@@ -110,7 +120,9 @@ internal sealed class DapAdapter
         lock (_writeGate)
         {
             message["seq"] = _seq++;
-            var body = Encoding.UTF8.GetBytes(message.ToJsonString());
+            var json = message.ToJsonString();
+            Log("-> " + json);
+            var body = Encoding.UTF8.GetBytes(json);
             var header = Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n");
             _out.Write(header);
             _out.Write(body);

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Rustzor is in preview (`0.1.0-preview.4`). The runtime integration, component model, UI kit, every `Rustzor.Browser.*` library, the four frameworks, the UI and chart integrations, the SignalR and gRPC-Web clients, RustzorAppGen and all thirteen sample apps of `solution-design.md` (plus the API Playground) exist and are tested in Chrome; the device APIs (Bluetooth, USB, Serial, HID, NFC, sensors, XR) only against mocks, not on hardware. Phase 5 tooling exists too: the `rustzor` CLI (`src/Rustzor.Cli`), `dotnet new` templates (`src/Rustzor.Templates`), the VS Code extension (`tools/vscode-rustzor`) and the generated package catalog (`docs/catalog`). `PLAN.md` has the roadmap and `Progress.md` what is done and how it was verified.
+Rustzor is in preview (`0.1.0-preview.4`). The runtime integration, component model, UI kit, every `Rustzor.Browser.*` library, the four frameworks, the UI and chart integrations, the SignalR and gRPC-Web clients, RustzorAppGen and all thirteen sample apps of `solution-design.md` (plus the API Playground) exist and are tested in Chrome; the device APIs (Bluetooth, USB, Serial, HID, NFC, sensors, XR) only against mocks, not on hardware. Phase 5 tooling exists too: the `rustzor` CLI (`src/Rustzor.Cli`), `dotnet new` templates (`src/Rustzor.Templates`), the VS Code extension (`tools/vscode-rustzor`), the Visual Studio extension (`tools/visualstudio-rustzor`), the Rider/IntelliJ plugin (`tools/jetbrains-rustzor`) and the generated package catalog (`docs/catalog`). `PLAN.md` has the roadmap and `Progress.md` what is done and how it was verified.
 
 The original brief is `Rustzor.txt` (Indonesian) and the design is `solution-design.md`.
 
@@ -23,6 +23,8 @@ bash tests/aot.sh                           # tests/AotBench on .NET, interprete
 node tools/e2e/graphics.mjs --config Release # tests/FrameworksSmoke /renderers: Scene3D on WebGPU and WebGL 2, pixels compared
 node tools/e2e/hotreload.mjs                # rustzor serve keeps state across a rebuild (tests/HotReloadSmoke)
 node tools/e2e/debug.mjs                    # rustzor dap driven as an editor would: breakpoints, stack, variables, stepping
+msbuild tools/visualstudio-rustzor -restore -p:Configuration=Release   # Visual Studio extension (VS MSBuild); test: tools/visualstudio-rustzor/test/Test-Extension.ps1 [-Version 2022|18]
+(cd tools/jetbrains-rustzor && ./gradlew buildPlugin test verifyPlugin)  # Rider/IntelliJ plugin (Gradle 9, JDK 21)
 node tools/e2e/pages.mjs <base> <outdir> "" route2 route3   # render routes, screenshot, fail on console errors
 node tools/e2e/probe.mjs <url> [shot.png] '<steps json>'    # click/fill/type/press/drag/eval/shot/goto/dump
 node tools/e2e/meet.mjs <base>              # the video-call sample: two tabs call each other (RZ_FAKE_MEDIA=1 gives probe/pages fake devices)

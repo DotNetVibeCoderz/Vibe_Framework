@@ -1,0 +1,47 @@
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <!--
+    Rustzor for Visual Studio 2022 and 2026: debug a Rustzor app's C# in the
+    browser. Debug > Debug Rustzor App in Browser starts `rustzor dap` through
+    Visual Studio's Debug Adapter Host; breakpoints in .razor and .cs files stop
+    the page. Build with Visual Studio's MSBuild:
+      msbuild tools/visualstudio-rustzor -restore -p:Configuration=Release
+    Built by Gravicode Studios, led by Kang Fadhil.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <RootNamespace>Rustzor.VisualStudio</RootNamespace>
+    <AssemblyName>Rustzor.VisualStudio</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
+    <IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <IncludeDebugSymbolsInLocalVSIXDeployment>false</IncludeDebugSymbolsInLocalVSIXDeployment>
+    <CopyBuildOutputToOutputDirectory>true</CopyBuildOutputToOutputDirectory>
+    <CopyOutputSymbolsToOutputDirectory>false</CopyOutputSymbolsToOutputDirectory>
+    <DeployExtension>false</DeployExtension>
+    <CreateVsixContainer>true</CreateVsixContainer>
+    <!-- The package's DLL is found by its path in the extension's folder. -->
+    <UseCodebase>true</UseCodebase>
+    <IsPackable>false</IsPackable>
+    <!-- Not part of the Rustzor packages: none of the repository's package settings apply. -->
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2120" />
+    <Reference Include="System.Design" />
+  </ItemGroup>
+  <ItemGroup>
+    <VSCTCompile Include="RustzorPackage.vsct" ResourceName="Menus.ctmenu" />
+    <EmbeddedResource Update="VSPackage.resx" MergeWithCTO="true" ManifestResourceName="VSPackage" />
+    <Content Include="Engine.pkgdef" IncludeInVSIX="true" />
+    <Content Include="..\..\assets\icon.png" Link="icon.png" IncludeInVSIX="true" />
+    <Content Include="LICENSE.txt" IncludeInVSIX="true" />
+    <None Include="source.extension.vsixmanifest" SubType="Designer" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <!-- The VSIX build: the targets come with Microsoft.VSSDK.BuildTools, which sets VSToolsPath. -->
+  <Import Project="$(VSToolsPath)\VSSDK\Microsoft.VsSDK.targets" Condition="Exists('$(VSToolsPath)\VSSDK\Microsoft.VsSDK.targets')" />
+</Project>

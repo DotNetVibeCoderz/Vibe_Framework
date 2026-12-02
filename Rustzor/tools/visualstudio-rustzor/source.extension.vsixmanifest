@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+  <Metadata>
+    <Identity Id="Rustzor.VisualStudio.Gravicode" Version="0.1.0" Language="en-US" Publisher="Gravicode Studios" />
+    <DisplayName>Rustzor</DisplayName>
+    <Description xml:space="preserve">Debug Rustzor apps (C# Razor in the browser on RustNetRuntime): breakpoints in .razor and .cs files stop the page, with the stack, locals, fields and stepping. Built by Gravicode Studios, led by Kang Fadhil.</Description>
+    <MoreInfo>https://github.com/DotNetVibeCoderz/Vibe_Framework/tree/main/Rustzor/docs/en/debugging.md</MoreInfo>
+    <License>LICENSE.txt</License>
+    <Icon>icon.png</Icon>
+    <Tags>Rustzor, Razor, WebAssembly, Blazor, debugging</Tags>
+  </Metadata>
+  <Installation>
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.0,19.0)">
+      <ProductArchitecture>amd64</ProductArchitecture>
+    </InstallationTarget>
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.0,19.0)">
+      <ProductArchitecture>arm64</ProductArchitecture>
+    </InstallationTarget>
+  </Installation>
+  <Prerequisites>
+    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[17.0,)" DisplayName="Visual Studio core editor" />
+  </Prerequisites>
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.VsPackage" d:Source="Project" d:ProjectName="%CurrentProject%" Path="|%CurrentProject%;PkgdefProjectOutputGroup|" />
+    <Asset Type="Microsoft.VisualStudio.VsPackage" d:Source="File" Path="Engine.pkgdef" />
+  </Assets>
+</PackageManifest>

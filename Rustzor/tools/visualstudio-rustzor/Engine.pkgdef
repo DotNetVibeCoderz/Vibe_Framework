@@ -1,0 +1,17 @@
+; The Rustzor debug engine: Visual Studio's Debug Adapter Host running
+; `rustzor dap`. Which executable, and its arguments, come from the launch.json
+; the Debug Rustzor App command writes ($adapter, $adapterArgs).
+[$RootKey$\AD7Metrics\Engine\{9d85a338-4195-485e-9acc-79188953737b}]
+"CLSID"="{DAB324E9-7B35-454C-ACA8-F6BB0D5C8673}"
+"AlwaysLoadLocal"=dword:00000001
+"Attach"=dword:00000000
+"AddressBP"=dword:00000000
+"AutoSelectPriority"=dword:00000004
+"CallstackBP"=dword:00000000
+"Exceptions"=dword:00000000
+"ExceptionConditions"=dword:00000000
+"Name"="Rustzor (C# in the browser)"
+"Language"="C#"
+"LanguageId"="{3F5162F8-07C6-11D3-9053-00C04FA302A1}"
+"LocalsScopeName"="Locals"
+@="Rustzor (C# in the browser)"

@@ -2,6 +2,36 @@
 
 Newest first. Each entry says what was built and how it was checked.
 
+## 2026-12-03: Visual Studio extension and JetBrains plugin for debugging (6.10)
+
+- **Visual Studio 2022 and 2026** (`tools/visualstudio-rustzor`, VSSDK, net472):
+  **Debug › Debug Rustzor App in Browser** writes a launch.json for the app and runs
+  `rustzor dap` through Visual Studio's Debug Adapter Host
+  (`DebugAdapterHost.Launch /LaunchJson: /EngineGuid:`), under an engine of its own
+  (`Engine.pkgdef`). `test/Test-Extension.ps1` runs it in Visual Studio itself, in a
+  hive of its own: it installs the VSIX, opens `tests/HotReloadSmoke`, sets a breakpoint
+  in App.razor through DTE, runs the command, clicks the button in Chrome, and checks
+  Visual Studio is in break mode in `App.Buy` on App.razor with the component's fields
+  (`_count` = 3), then continues and the click finishes. 9 of 9 checks pass on Visual
+  Studio 2022 17.14 and 2026 18.10. A hive made just now merges an extension's menus
+  only after `devenv /updateconfiguration`, which the test runs. Published on the
+  Visual Studio Marketplace as `GravicodeStudios.rustzor-visualstudio` 0.1.0.
+- **JetBrains Rider and IntelliJ IDEA** (`tools/jetbrains-rustzor`, Gradle 9, JDK 21):
+  a Rustzor server for LSP4IJ's Debug Adapter Protocol support
+  (`com.redhat.devtools.lsp4ij.debugAdapterServer`). The descriptor reports the
+  stdio adapter ready at once: with a run configuration's default wait strategy
+  LSP4IJ waits for ever. 7 unit tests (command line, parameters, files);
+  JetBrains' plugin verifier: compatible with Rider 2026.3 and IntelliJ IDEA 2025.3
+  (LSP4IJ's DAP API is marked experimental). In the headless test IDE, LSP4IJ starts
+  `rustzor dap` from the plugin and completes `initialize`; a whole session there
+  hangs, because LSP4IJ connects under a modal progress on the thread the test holds,
+  so that test was not kept. **Not run to a breakpoint in Rider or IntelliJ IDEA.**
+  Not on the JetBrains Marketplace yet: a new plugin's first version has to be
+  uploaded by hand on the website; later versions go up with `gradle publishPlugin`
+  and the token in `PUBLISH_TOKEN`.
+- **VS Code extension 0.2.0** is on the Marketplace.
+- `RUSTZOR_DAP_LOG=<file>`: `rustzor dap` writes every message both ways to the file.
+
 ## 2026-12-03: release 0.1.0-preview.4 (6.2 and 6.6)
 
 - **6.2**: the runtime changes are committed and pushed in Vibe_Runtime as

@@ -1,0 +1,25 @@
+<idea-plugin>
+  <id>com.gravicode.rustzor</id>
+  <name>Rustzor</name>
+  <vendor url="https://github.com/DotNetVibeCoderz/Vibe_Framework/tree/main/Rustzor">Gravicode Studios</vendor>
+  <description><![CDATA[
+    <p>Debug <a href="https://github.com/DotNetVibeCoderz/Vibe_Framework/tree/main/Rustzor">Rustzor</a> apps
+    (C# Razor in the browser on RustNetRuntime) from Rider and IntelliJ IDEA.</p>
+    <p>Run &gt; Edit Configurations &gt; + &gt; <b>Debug Adapter Protocol</b>, choose the <b>Rustzor</b> server,
+    and debug: <code>rustzor dap</code> builds and serves the app and opens it in the browser, and breakpoints in
+    <code>.razor</code> and <code>.cs</code> files stop the page, with the stack, locals, fields and stepping.</p>
+    <p>Needs the <code>rustzor</code> command (<code>dotnet tool install -g Rustzor.Cli --prerelease</code>) and the
+    LSP4IJ plugin. Built by Gravicode Studios, led by Kang Fadhil.</p>
+  ]]></description>
+
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.redhat.devtools.lsp4ij</depends>
+
+  <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
+    <debugAdapterServer
+        id="rustzor"
+        name="Rustzor (C# in the browser)"
+        description="Debugs a Rustzor app in the browser with rustzor dap."
+        factoryClass="com.gravicode.rustzor.RustzorDebugAdapterFactory" />
+  </extensions>
+</idea-plugin>

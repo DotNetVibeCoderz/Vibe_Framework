@@ -34,23 +34,30 @@ The extension starts `rustzor` from `PATH`, or from the `rustzor.cliPath` settin
 
 ## JetBrains Rider and IntelliJ IDEA
 
-With the free **LSP4IJ** plugin, which runs any DAP server:
+The **Rustzor** plugin (`tools/jetbrains-rustzor`) adds a Rustzor server to the free **LSP4IJ** plugin's Debug Adapter Protocol support, for Rider 2024.2 and later and the other JetBrains IDEs:
 
-1. Install the CLI: `dotnet tool install -g Rustzor.Cli`.
-2. Settings → Build, Execution, Deployment → Debugger → **Debug Adapter Protocol** → **+**. Name it Rustzor; **Command**: `rustzor dap`.
-3. **Mappings**: file name patterns `*.razor` and `*.cs`.
-4. **Configuration**: the DAP parameters of [`tools/editors/jetbrains-dap/launch.json`](../../tools/editors/jetbrains-dap/launch.json), with `project` set to your app's folder.
-5. Run the configuration with Debug.
+1. Install the CLI: `dotnet tool install -g Rustzor.Cli --prerelease`.
+2. Install **LSP4IJ** and the **Rustzor** plugin (Settings › Plugins; or *Install Plugin from Disk* with `rustzor-jetbrains-<version>.zip`).
+3. Run › Edit Configurations › **+** › **Debug Adapter Protocol**; as the server choose **Rustzor (C# in the browser)**. The launch configuration starts as `{"type":"rustzor","request":"launch","project":"${workspaceFolder}","port":5080,"openBrowser":true}`.
+4. Set breakpoints in `.razor` and `.cs` files and debug the configuration.
 
-[`tools/editors/jetbrains-dap`](../../tools/editors/jetbrains-dap) has the same as an LSP4IJ template (`template.json`, `launch.json`).
+The plugin starts `rustzor dap` over stdin and stdout (the global tool, `rustzor` on `PATH`, or `RUSTZOR_PATH`), tells LSP4IJ it is ready at once (no port or log line to wait for), and passes the launch configuration with `${workspaceFolder}` filled in.
+
+Build it with `gradle buildPlugin` in `tools/jetbrains-rustzor` (Gradle 9, JDK 21); `gradle test` checks the command line and the launch parameters, and `gradle verifyPlugin` runs JetBrains' plugin verifier: compatible with Rider 2026.3 and IntelliJ IDEA 2025.3 (it notes that LSP4IJ marks its DAP API experimental). In IntelliJ's headless test environment LSP4IJ starts `rustzor dap` from the plugin and completes the `initialize` handshake; a whole session there does not run, because LSP4IJ connects under a modal progress on the thread the test itself holds. A session to a breakpoint has not been run in Rider or IntelliJ IDEA here.
 
 ## Visual Studio
 
-Visual Studio runs DAP servers through its Debug Adapter Host:
+The **Rustzor** extension for Visual Studio 2022 and 2026 (`tools/visualstudio-rustzor`) adds **Debug › Debug Rustzor App in Browser**:
 
-1. Install the CLI: `dotnet tool install -g Rustzor.Cli`.
-2. Copy [`tools/editors/visualstudio/launch.json`](../../tools/editors/visualstudio/launch.json); set `$adapter` to the full path of `rustzor.exe` (`%USERPROFILE%\.dotnet\tools\rustzor.exe`) and `project` to your app.
-3. View → Other Windows → Command Window: `DebugAdapterHost.Launch /LaunchJson:"C:\path\to\launch.json"`.
+1. Install the CLI: `dotnet tool install -g Rustzor.Cli --prerelease`.
+2. Install the extension: Extensions › Manage Extensions, search for **Rustzor** ([`GravicodeStudios.rustzor-visualstudio`](https://marketplace.visualstudio.com/items?itemName=GravicodeStudios.rustzor-visualstudio)), or double-click `Rustzor.VisualStudio.vsix`.
+3. Open the app's project or folder, set breakpoints in `.razor` and `.cs` files, and choose **Debug › Debug Rustzor App in Browser**.
+
+The command writes a launch.json for the startup project (or the active document's, or the open folder) and starts `rustzor dap` through Visual Studio's Debug Adapter Host (`DebugAdapterHost.Launch`). In the Command Window it takes options: `Rustzor.DebugInBrowser /port:5081 /project:"C:\app\App.csproj" /noBrowser`. It finds `rustzor` as the global tool, on `PATH`, or at `RUSTZOR_PATH` (an `.exe`, or the CLI's `.dll`).
+
+Without the extension, the Debug Adapter Host runs it from a launch.json too: copy [`tools/editors/visualstudio/launch.json`](../../tools/editors/visualstudio/launch.json), set `$adapter` and `project`, and run `DebugAdapterHost.Launch /LaunchJson:"C:\path\to\launch.json"` in the Command Window.
+
+Build the extension with Visual Studio's MSBuild: `msbuild tools/visualstudio-rustzor -restore -p:Configuration=Release`. `tools/visualstudio-rustzor/test/Test-Extension.ps1 [-Version 2022|18]` checks it in Visual Studio itself, in a hive of its own: it installs the VSIX, opens `tests/HotReloadSmoke`, sets a breakpoint in App.razor through DTE, runs the command, clicks the button in Chrome, and checks that Visual Studio stops on the line in `App.Buy` with the component's fields (`_count` = 3), then continues and the click finishes. It passes on Visual Studio 2022 17.14 and 2026 18.10.
 
 ## What you see
 
@@ -70,4 +77,4 @@ Visual Studio runs DAP servers through its Debug Adapter Host:
 | One page | the page that loaded last after `launch` is the one debugged |
 | Breakpoints set while running | reach the page within a moment through the server's event stream |
 
-`node tools/e2e/debug.mjs` drives `rustzor dap` as an editor would, against `tests/HotReloadSmoke` in Chrome: breakpoints placed and moved to code, a stop on a click, the stack, a component's fields, a step to the next line with a local's value, an object of the app's with named fields, breakpoints changed while the page runs, and continue. The VS Code extension's contribution is checked inside VS Code by `tools/vscode-rustzor/test/suite.js`. The JetBrains and Visual Studio setups are documented from those tools' manuals and have not been run here.
+`node tools/e2e/debug.mjs` drives `rustzor dap` as an editor would, against `tests/HotReloadSmoke` in Chrome: breakpoints placed and moved to code, a stop on a click, the stack, a component's fields, a step to the next line with a local's value, an object of the app's with named fields, breakpoints changed while the page runs, and continue. The VS Code extension's contribution is checked inside VS Code by `tools/vscode-rustzor/test/suite.js`, and the Visual Studio extension by `Test-Extension.ps1` above. `RUSTZOR_DAP_LOG=<file>` makes `rustzor dap` write every message both ways to a file, for when an editor and the adapter disagree.
