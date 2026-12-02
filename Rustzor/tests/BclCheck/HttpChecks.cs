@@ -51,7 +51,8 @@ public static class HttpChecks
         {
             text = "threw " + e.GetType().Name + ": " + e.Message + (e.InnerException is { } i ? " <- " + i.GetType().Name : "");
         }
-        Console.WriteLine(what + ": " + text.Replace("\r\n", "~"));
+        // HttpHeaders.ToString ends lines with Environment.NewLine, which differs by OS.
+        Console.WriteLine(what + ": " + text.Replace("\r\n", "~").Replace("\n", "~"));
     }
 
     private static void Wait(string what, Func<Task<object?>> f) => Show(what, () => f().GetAwaiter().GetResult());
