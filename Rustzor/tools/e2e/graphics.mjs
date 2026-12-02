@@ -43,7 +43,7 @@ const info = await page.textContent("#r-info");
 const can = await page.evaluate(async () => {
   const adapter = await navigator.gpu?.requestAdapter();
   let readable = false;
-  if (adapter) {
+  if (adapter) try {
     // Whether a WebGPU canvas can be read back here: not on every machine without a GPU.
     const dev = await adapter.requestDevice();
     const c = Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
@@ -55,6 +55,8 @@ const can = await page.evaluate(async () => {
     const o = new OffscreenCanvas(1, 1).getContext("2d");
     o.drawImage(c, 0, 0, 1, 1);
     readable = o.getImageData(0, 0, 1, 1).data[1] === 255;
+  } catch {
+    readable = false;
   }
   return { gpu: !!adapter, readable, gl2: !!document.createElement("canvas").getContext("webgl2") };
 });

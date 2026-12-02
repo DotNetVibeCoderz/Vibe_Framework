@@ -226,7 +226,10 @@
         Equal(true, error?.StartsWith("WGSL:") == true, "a shader error is reported: " + error);
         using var canvas = await ShaderCanvas.CreateAsync(_shader, "@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return vec4f(0.0, u.p[0].x, 0.0, 1.0); }");
         canvas.Draw(0, 0, 0, 1f);
-        var drawn = Js.Call("js.eval", Js.Args("code", "mocks.gpuDraws")).AsBool();
+        // Fully transparent is a canvas this browser cannot read back (no GPU); any
+        // other colour has to be the shader's.
+        var pixel = Js.Call("js.eval", Js.Args("code", "mocks.pixelOf(document.getElementById('shader'))")).AsString();
+        var drawn = pixel != "0,0,0,0";
         if (drawn) Equal("0,255,0,255", Js.Call("js.eval", Js.Args("code", "mocks.pixelOf(document.getElementById('shader'))")).AsString(), "shader pixel");
         using var still = await ShaderCanvas.CreateAsync(_shader, "@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }");
         still.Draw(0);
