@@ -108,6 +108,6 @@ try {
   await browser?.close();
   // `dotnet run` starts the CLI as a child of its own.
   if (process.platform === "win32") spawn("taskkill", ["/F", "/T", "/PID", String(cli.pid)], { stdio: "ignore" });
-  else process.kill(-cli.pid, "SIGTERM");
+  else try { process.kill(-cli.pid, "SIGTERM"); } catch { /* already gone */ }
 }
 process.exit(failed ? 1 : 0);

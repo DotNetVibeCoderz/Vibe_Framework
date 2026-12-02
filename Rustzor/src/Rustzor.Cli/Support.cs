@@ -99,7 +99,8 @@ public static class Project
     /// <summary>The folder the Rustzor bundler writes the site to.</summary>
     public static async Task<string> SiteAsync(string project, string configuration = "Debug")
     {
-        var outDir = await PropertyAsync(project, "OutDir", configuration);
+        // MSBuild answers with backslashes (bin\Debug\net10.0\) on Linux and macOS too.
+        var outDir = (await PropertyAsync(project, "OutDir", configuration)).Replace('\\', Path.DirectorySeparatorChar);
         var dir = Path.IsPathRooted(outDir) ? outDir : Path.Combine(Path.GetDirectoryName(project)!, outDir);
         return Path.GetFullPath(Path.Combine(dir, "wwwroot"));
     }

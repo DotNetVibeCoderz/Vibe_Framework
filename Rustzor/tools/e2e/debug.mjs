@@ -168,6 +168,6 @@ try {
 } finally {
   await browser?.close();
   if (process.platform === "win32") spawn("taskkill", ["/F", "/T", "/PID", String(dap.pid)], { stdio: "ignore" });
-  else process.kill(-dap.pid, "SIGTERM");
+  else try { process.kill(-dap.pid, "SIGTERM"); } catch { /* already gone */ }
 }
 process.exit(failed ? 1 : 0);
