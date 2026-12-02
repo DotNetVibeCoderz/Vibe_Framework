@@ -8,6 +8,12 @@ import { fileURLToPath } from "node:url";
 import { launch } from "./chrome.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+// A machine with no GPU (the CI runner) has either software WebGL or WebGPU in
+// Chrome, not both at once, so there is nothing to compare.
+if (process.env.RZ_NO_GPU === "1") {
+  console.log("SKIPPED  RZ_NO_GPU=1: comparing WebGPU with WebGL 2 needs a GPU");
+  process.exit(0);
+}
 const at = process.argv.indexOf("--config");
 const site = join(root, "tests", "FrameworksSmoke", "bin", at > 0 ? process.argv[at + 1] : "Debug", "net10.0", "wwwroot");
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json" };

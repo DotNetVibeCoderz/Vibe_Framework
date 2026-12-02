@@ -107,6 +107,9 @@ jobs:
           # A shared runner has no GPU and one or two cores: frame times are
           # printed there, not judged.
           RZ_TIMING: report
+          # No GPU here: software WebGL and WebGPU do not run in one Chrome, so
+          # graphics.mjs (WebGPU against WebGL 2) runs only on a machine with one.
+          RZ_NO_GPU: "1"
         run: |
           (cd tools/e2e && npm ci)
           export CHROME_PATH="$(command -v google-chrome || command -v chromium)"

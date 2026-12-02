@@ -38,7 +38,7 @@ const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
   headless: true,
-  args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--autoplay-policy=no-user-gesture-required", ...(process.platform === "linux" ? ["--use-angle=swiftshader"] : [])],
+  args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--autoplay-policy=no-user-gesture-required"],
 });
 const context = await browser.newContext({ permissions: ["notifications", "background-sync", "accelerometer", "gyroscope", "magnetometer"] });
 await context.addInitScript(() => {
