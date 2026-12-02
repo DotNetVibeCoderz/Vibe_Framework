@@ -1,0 +1,64 @@
+@page "/renderers"
+@using Rustzor.Browser.WebGL
+@* The same scene on WebGPU and on WebGL 2: the pixels have to agree. *@
+<p id="r-info">@_info</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:640px">
+    <canvas @ref="_gpu" id="r-gpu" style="width:300px;height:220px"></canvas>
+    <canvas @ref="_gl" id="r-gl" style="width:300px;height:220px"></canvas>
+</div>
+
+@code {
+    private ElementReference _gpu, _gl;
+    private string _info = "rendering";
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!first) return;
+        try
+        {
+            var world = new Scene3D();
+            world.Add(new Model(Mesh.Cube(1.5), "#f97316") { Name = "cube", Position = new Vec3(-1.5, 0.75, 0), Selected = true });
+            world.Add(new Model(Mesh.Sphere(0.9), "#14b8a6") { Name = "sphere", Position = new Vec3(1.2, 0.9, 0) });
+            world.Add(new Model(Mesh.Cylinder(0.5, 2), "#a78bfa") { Name = "cylinder", Position = new Vec3(0, 1, -2), Opacity = 0.6 });
+            world.Camera.Frame(new Vec3(-3, 0, -3), new Vec3(3, 2, 3));
+
+            using var gpu = await Renderers.CreateAsync(_gpu);
+            using var gl = await Renderers.CreateAsync(_gl, preferWebGpu: false);
+            for (var frame = 0; frame < 3; frame++)
+            {
+                world.Camera.Orbit(15, 0);
+                gpu.Render(world);
+                gl.Render(world);
+            }
+            // Read back in the same task as the frames, before either is presented.
+            var diff = Js.Call("js.eval", Js.Args("code", Compare)).AsString();
+            _info = $"backends {gpu.Backend},{gl.Backend} size {gpu.Width}x{gpu.Height} {diff} done";
+        }
+        catch (Exception e)
+        {
+            _info = "error " + e.Message + " done";
+        }
+        StateHasChanged();
+    }
+
+    // The mean difference per channel over a grid of points, and how many of
+    // them show something other than the background.
+    private const string Compare = """
+        (() => {
+          const read = (id) => {
+            const src = document.getElementById(id);
+            const c = new OffscreenCanvas(60, 44);
+            const g = c.getContext("2d");
+            g.drawImage(src, 0, 0, 60, 44);
+            return g.getImageData(0, 0, 60, 44).data;
+          };
+          const a = read("r-gpu"), b = read("r-gl");
+          let sum = 0, lit = 0;
+          for (let i = 0; i < a.length; i += 4) {
+            sum += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+            if (Math.abs(a[i] - 15) + Math.abs(a[i + 1] - 17) + Math.abs(a[i + 2] - 21) > 30) lit++;
+          }
+          return "diff " + (sum / (a.length / 4) / 3).toFixed(2) + " lit " + lit;
+        })()
+        """;
+}

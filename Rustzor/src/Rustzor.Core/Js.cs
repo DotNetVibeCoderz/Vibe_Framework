@@ -62,15 +62,16 @@ public static class Js
     /// Runs an operation that returns a promise. The task completes when the
     /// browser settles it, through <see cref="Callbacks.Complete"/>.
     /// </summary>
-    public static Task<JsonValue> CallAsync(string op, JsonValue? arg = null)
+    public static Task<JsonValue> CallAsync(string op, JsonValue? arg = null) => CallAsync(op, new JsArgs(arg is null ? "null" : arg.ToJson()));
+
+    public static Task<JsonValue> CallAsync(string op, JsArgs args)
     {
         var (id, task) = Callbacks.Pending();
         var w = new JsonWriter();
         w.BeginObject();
         w.Prop("id", id);
         w.Prop("op", op);
-        w.Name("arg");
-        if (arg is null) w.Null(); else w.Raw(arg.ToJson());
+        w.Name("arg").Raw(args.Json);
         w.EndObject();
         InvokeVoid("async", w.ToString());
         return task;
@@ -80,7 +81,7 @@ public static class Js
     {
         var w = new JsonWriter();
         arg(w);
-        return CallAsync(op, JsonValue.Parse(w.ToString()));
+        return CallAsync(op, new JsArgs(w.ToString()));
     }
 
     /// <summary>A JSON object from name/value pairs: <c>Js.Args("key", k, "value", v)</c>.</summary>
@@ -100,8 +101,6 @@ public static class Js
     public static JsonValue Call(string op, JsArgs args) => Check(op, Invoke(op, args.Json));
 
     public static void Send(string op, JsArgs args) => InvokeVoid(op, args.Json);
-
-    public static Task<JsonValue> CallAsync(string op, JsArgs args) => CallAsync(op, JsonValue.Parse(args.Json));
 
     private static JsonValue Check(string op, string? reply)
     {

@@ -1,10 +1,30 @@
 # Networking
 
-Ada empat cara berkomunikasi dengan server, masing-masing berupa satu package. [Sample API Playground](samples.md#api-playground) menjalankan keempatnya terhadap satu server ASP.NET Core dan menampilkan setiap frame.
+Ada beberapa cara berkomunikasi dengan server. [Sample API Playground](samples.md#api-playground) menjalankan empat yang terakhir terhadap satu server ASP.NET Core dan menampilkan setiap frame.
 
-## HTTP: `Rustzor.Browser.Fetch`
+## `HttpClient`
 
-`HttpClient` tidak tersedia di runtime browser; `FetchClient` adalah `fetch` milik browser dengan API C#.
+`HttpClient` milik .NET bisa dipakai, di atas `fetch` milik browser, tanpa memasang apa pun:
+
+```csharp
+builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri) });
+```
+
+```csharp
+var books = await Http.GetFromJsonAsync<List<Book>>("api/books");
+var created = await Http.PostAsJsonAsync("api/books", new Book("Pulang", "Leila S. Chudori"));
+
+using var response = await Http.GetAsync("api/log", HttpCompletionOption.ResponseHeadersRead);
+using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());    // baris demi baris, begitu tiba
+```
+
+Semua jenis content tersedia (JSON, form, multipart, byte, stream), juga `DelegatingHandler`, `Timeout`, dan cancellation, yang sekaligus membatalkan request milik browser. Seperti di Blazor WebAssembly, `SetBrowserRequestCredentials`, `SetBrowserRequestCache`, `SetBrowserRequestMode`, dan `SetBrowserRequestOption` (di `Microsoft.AspNetCore.Components.WebAssembly.Http`) mengatur opsi untuk `fetch`. Tidak ada proxy, sertifikat, atau panggilan sinkron, dan body request dibaca seluruhnya sebelum dikirim.
+
+Aplikasi yang memakainya mengunduh dua assembly di baliknya (`Rustzor.Bcl.Http`, `Rustzor.Bcl.Json`); aplikasi lain tidak.
+
+## `Rustzor.Browser.Fetch`
+
+`FetchClient` adalah `fetch` dengan API C# yang lebih kecil, pilihan yang tepat jika ukuran unduhan penting.
 
 ```csharp
 using Rustzor.Browser.Fetch;

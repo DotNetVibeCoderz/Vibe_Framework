@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\Rustzor.Core\Rustzor.Core.csproj" />
+    <EmbeddedResource Include="rustzor.module.js" LogicalName="rustzor.module.js" />
+  </ItemGroup>
+</Project>

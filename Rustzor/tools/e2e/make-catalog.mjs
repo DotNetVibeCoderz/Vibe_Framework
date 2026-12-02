@@ -28,7 +28,8 @@ const projects = [];
 const walk = (dir) => {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) { if (!["bin", "obj", "content"].includes(name)) walk(p); }
+    // src/Bcl holds parts of the runtime's class library, not packages.
+    if (statSync(p).isDirectory()) { if (!["bin", "obj", "content", "Bcl"].includes(name)) walk(p); }
     else if (name.endsWith(".csproj") && name !== "Rustzor.Build.csproj") projects.push(p);
   }
 };

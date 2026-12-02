@@ -44,7 +44,7 @@ public static class Json
             case short sh: w.Number((int)sh); return;
             case byte by: w.Number((int)by); return;
             case char ch: w.String(ch.ToString()); return;
-            case DateTime dt: w.String(dt.ToString("yyyy-MM-ddTHH:mm:ss")); return;
+            case DateTime dt: w.String(dt.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)); return;
             case DateTimeOffset dto: w.String(dto.ToString("o")); return;
             case TimeSpan ts: w.String(ts.ToString()); return;
             case Guid g: w.String(g.ToString()); return;
@@ -122,10 +122,10 @@ public static class Json
         if (type == typeof(byte)) return (byte)v.AsInt();
         if (type == typeof(bool)) return v.AsBool();
         if (type == typeof(decimal)) return v.IsString ? decimal.Parse(v.AsString(), System.Globalization.CultureInfo.InvariantCulture) : (decimal)v.AsDouble();
-        if (type == typeof(DateTime)) return v.IsNull ? default : DateTime.Parse(v.AsString());
-        if (type == typeof(DateTimeOffset)) return v.IsNull ? default : DateTimeOffset.Parse(v.AsString());
+        if (type == typeof(DateTime)) return v.IsNull ? default : DateTime.Parse(v.AsString(), System.Globalization.CultureInfo.InvariantCulture);
+        if (type == typeof(DateTimeOffset)) return v.IsNull ? default : DateTimeOffset.Parse(v.AsString(), System.Globalization.CultureInfo.InvariantCulture);
         if (type == typeof(Guid)) return v.IsNull ? Guid.Empty : Guid.Parse(v.AsString());
-        if (type == typeof(TimeSpan)) return v.IsNull ? TimeSpan.Zero : TimeSpan.Parse(v.AsString());
+        if (type == typeof(TimeSpan)) return v.IsNull ? TimeSpan.Zero : TimeSpan.Parse(v.AsString(), System.Globalization.CultureInfo.InvariantCulture);
         if (type == typeof(JsonValue)) return v;
         if (type == typeof(object)) return v;
         if (Nullable.GetUnderlyingType(type) is { } inner) return v.IsNull ? null : FromJson(v, inner);

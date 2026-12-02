@@ -75,12 +75,14 @@ public static partial class RustzorKnowledge
     private const string Components = """
         # Components (Blazor-compatible)
         Razor syntax as in Blazor: @page, @code, @inject, [Parameter], EventCallback<T>, RenderFragment, @bind, @bind-Value, @onclick, @oninput, @onkeydown, @ref (ElementReference, await el.FocusAsync()), CascadingValue/[CascadingParameter], @key, NavLink, NavigationManager (NavigateTo), lifecycle OnInitialized[Async], OnParametersSet, OnAfterRender[Async](bool firstRender), StateHasChanged, InvokeAsync, IDisposable.
-        Forms: EditForm, InputText, InputNumber, InputCheckbox, InputSelect, InputTextArea, DataAnnotationsValidator, ValidationMessage, ValidationSummary.
+        Forms: EditForm, InputText, InputNumber, InputDate, InputCheckbox, InputSelect, InputTextArea, InputRadioGroup/InputRadio, InputFile (IBrowserFile.OpenReadStream, async only), DataAnnotationsValidator with [Required]-style attributes, ValidationMessage For="() => model.X" (not generic: no TValue), ValidationSummary.
+        Also: Virtualize (Items or ItemsProvider, ItemSize) for long lists, ErrorBoundary, SectionOutlet/SectionContent, PageTitle, HeadContent (needs RootComponents.Add<HeadOutlet>("head::after")), [SupplyParameterFromQuery], NavigationManager.GetUriWithQueryParameter, route constraints such as {id:int:min(1)}.
+        HttpClient with GetFromJsonAsync/PostAsJsonAsync works over fetch: builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri) }). System.Text.Json works (by reflection, no source generation).
         Event args: MouseEventArgs (ClientX, OffsetX...), KeyboardEventArgs (Key, Code), ChangeEventArgs (Value), WheelEventArgs, PointerEventArgs.
         Timers: Rustzor.Interop.Scheduler.SetInterval(action, ms) returns IDisposable; Scheduler.SetTimeout(action, ms); await Task.Delay(ms) works.
         Call StateHasChanged() after changing state from a timer or callback (wrap with InvokeAsync).
         An event handler that starts async work must be `async Task` and await it. `_ = DoAsync()` in a void handler finishes without re-rendering the page.
-        A [Parameter] the route does not supply keeps its old value when the same page is reused (e.g. "/edit/{Id}" then "/"): reset it in SetParametersAsync.
+        When the same page is reused for another address (e.g. "/edit/{Id}" then "/"), a route parameter the address does not have goes back to its default; load data in OnParametersSet[Async].
         Persist small things: localStorage writes serialize the whole value, so save deltas or seen items, not a 1,000-item list per keystroke.
         System.Text.RegularExpressions works (IsMatch, Match, Matches, Replace with $1/${name}/MatchEvaluator, Split); RegexOptions.RightToLeft is not supported.
         """;
@@ -93,6 +95,7 @@ public static partial class RustzorKnowledge
         - <Card Title Subtitle Class><Actions/>content</Card>
         - <StatCard Label Value="Rp 12.000" Delta="12.4" (percent, +/-) Hint Trend="List<double>" />
         - <DataGrid TItem="Row" Items="rows" Columns="cols" PageSize="10" Searchable="true" OnRowClick="..."/> with List<GridColumn<Row>> cols = new() { new("Name", r => r.Name), new("Total", r => r.Total) { Numeric = true, Format = "N2" }, new("Status", r => r.Status) { Template = r => @<Badge Kind="good">@r.Status</Badge> } }
+        - Cultures: CultureInfo.CurrentCulture = new CultureInfo("id-ID") in Program.cs makes ToString("C0") print Rp15.000 and dates Indonesian; numbers inside style or SVG path text need CultureInfo.InvariantCulture.
         - Charts (SVG, themed): <LineChart Labels Series="List<ChartSeries>" Height ValueFormat/>, <BarChart Labels Series Height/>, <DonutChart Labels Values Center CenterLabel Size/>, <Sparkline Values Color Width Height/>; ChartSeries(name, values) { Color = "#..." }
         - <Badge Kind="good|bad|warn|accent|patina|plain">text</Badge>, <Avatar Name Size/>, <Icon Name="home" Size/>, <Progress Percent Color/>, <Tabs Titles @bind-Active/>, <Modal @bind-Open Title><Footer/></Modal>, <EmptyState Icon Title Text/>, <Field Label Help>input</Field>, <ThemeToggle/>, <Toaster/> (inside AppShell already).
         - Toasts.Success("Saved"), Toasts.Error("Failed"), Toasts.Warning(text), Toasts.Info(text). Theme.Toggle(), Theme.Set("dark").
@@ -148,7 +151,7 @@ public static partial class RustzorKnowledge
           scene.Render(canvas2d, selection); canvas.Flush(); scene.HitTest(screenX, screenY); scene.NodesInRect; scene.View (Viewport: Pan, ZoomAt(sx, sy, factor), Fit, ScreenToWorld); BringToFront/SendToBack; ToSvg(); ToJson()/Scene2D.FromJson(json); await LoadImagesAsync().
         - Color.Parse("#hex"), Color.FromHsl(h,s,l), ToCss(), Lerp, Luminance. Transform2D.
         - PixelOps on RGBA byte[] from canvas.GetPixels: Grayscale, Invert, Sepia, Brightness, Contrast, Saturation, Threshold, Posterize, BoxBlur, Sharpen, EdgeDetect, Emboss, Histogram, FloodFill. These are slow per pixel in the interpreter; for live previews prefer canvas.Filter("blur(4px) grayscale(1)") (GPU), and publish with AOT for heavy pixel work.
-        - 3D (WebGL 2): var gl = GlContext.FromElement(canvasRef); var r = new Renderer3D(gl); var world = new Scene3D(); world.Add(new Model(Mesh.Cube(1), "#f97316") { Position = new Vec3(0, 0.5, 0) }); Mesh.Box/Sphere/Cylinder/Plane/ParseObj(text); world.Camera (OrbitCamera: Orbit(dx,dy), Zoom(f), Pan, Frame(min,max)); r.Render(world); world.Pick(x, y, cssWidth, cssHeight) -> Model; Model.Selected highlights.
+        - 3D (WebGPU, WebGL 2 fallback): IRenderer3D r = await Renderers.CreateAsync(canvasRef) (in OnAfterRenderAsync, first render; r.Backend is "webgpu" or "webgl2"; r.Width/r.Height in device pixels); var world = new Scene3D(); world.Add(new Model(Mesh.Cube(1), "#f97316") { Position = new Vec3(0, 0.5, 0) }); Mesh.Box/Sphere/Cylinder/Plane/ParseObj(text); world.Camera (OrbitCamera: Orbit(dx,dy), Zoom(f), Pan, Frame(min,max)); r.Render(world); world.Pick(x, y, cssWidth, cssHeight) -> Model; Model.Selected highlights.
         """;
 
     private const string Data = """

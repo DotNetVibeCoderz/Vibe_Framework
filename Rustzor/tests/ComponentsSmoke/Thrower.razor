@@ -1,0 +1,18 @@
+<button class="throw" @onclick="Throw">Throw</button>
+<button class="throw-later" @onclick="Later">Later</button>
+<button class="throw-render" @onclick="() => _render = true">Render</button>
+@if (_render)
+{
+    @Fail()
+}
+
+@code {
+    private bool _render;
+    private void Throw() => throw new InvalidOperationException("from a click");
+    private async Task Later()
+    {
+        await Task.Delay(10);
+        throw new InvalidOperationException("from later");
+    }
+    private string Fail() => throw new InvalidOperationException("from a render");
+}

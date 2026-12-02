@@ -1,5 +1,5 @@
 // Rustzor.Browser.HID — WebHID.
-export function install({ ops, dispatch, addHandle, getHandle }) {
+export function install({ ops, dispatch, addHandle, getHandle, releaseHandle }) {
   const b64 = (view) => btoa(String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset, view.byteLength)));
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   ops["hid.supported"] = () => "hid" in navigator;
@@ -24,6 +24,7 @@ export function install({ ops, dispatch, addHandle, getHandle }) {
   };
   ops["hid.close"] = async ({ h }) => {
     await getHandle(h)?.close();
+    releaseHandle(h);
     return true;
   };
 }

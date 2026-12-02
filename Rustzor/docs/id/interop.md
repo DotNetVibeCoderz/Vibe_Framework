@@ -54,7 +54,7 @@ await Scheduler.Delay(250);
 
 ## JSON
 
-`System.Text.Json` tidak disertakan (ukurannya besar, dan jalur interop sudah memakai JSON). `Rustzor.Interop` punya pengganti yang kecil dan cepat:
+`System.Text.Json` bisa dipakai: `JsonSerializer`, `JsonDocument`, `JsonNode`, converter, dan attribute, lewat reflection (tanpa source generation). Ia berupa assembly tambahan yang hanya ikut dikirim jika aplikasi memakainya. `Rustzor.Interop` punya alternatif yang lebih kecil, yang sudah ada di setiap aplikasi:
 
 ```csharp
 string text = Json.Serialize(order);                       // nama property camelCase
@@ -68,6 +68,10 @@ var first = v["items"][0]["name"].AsString();
 var w = new JsonWriter();
 w.BeginObject().Prop("id", 7).Prop("name", "Kopi").EndObject();
 ```
+
+## `IJSRuntime`
+
+`IJSRuntime` milik Blazor tersedia untuk kode yang sudah memakainya: `InvokeAsync<T>("localStorage.getItem", "key")` dan `InvokeVoidAsync`, dengan `ElementReference` sebagai argumen. Modul JavaScript (`IJSObjectReference`) dan panggilan dari JavaScript ke .NET (`DotNetObjectReference`, `[JSInvokable]`) tidak tersedia: gunakan `JsObject` dan `Callbacks`.
 
 ## Menulis library
 

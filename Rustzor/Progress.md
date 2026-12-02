@@ -2,6 +2,111 @@
 
 Newest first. Each entry says what was built and how it was checked.
 
+## 2026-12-03: release 0.1.0-preview.4 (6.2 and 6.6)
+
+- **6.2**: the runtime changes are committed and pushed in Vibe_Runtime as
+  `1564247`, and `Cargo.toml` pins RustNetRuntime at that commit. A runtime built
+  from the pin alone (no local patch) gives the same `aot-layout.txt`; rustzor.wasm
+  is 2.7 MB, about 770 KB gzipped.
+- **6.6**: all 45 packages at `0.1.0-preview.4`; docs, READMEs and the catalog
+  (`make-catalog.mjs` now leaves out `src/Bcl`, which are runtime parts, not
+  packages). `rustzor new` installs the templates of its own version when another
+  version is installed (it used to keep using the old one, which made a project
+  that the packages it then added did not restore with).
+- Verified before tagging: `pack.sh` (45 packages), `package-smoke.sh` and
+  `tooling-smoke.sh` at 0.1.0-preview.4; `bcl.sh`; `aot.sh`; `components.mjs`,
+  `browser-apis.mjs`, `graphics.mjs`, `hotreload.mjs`, `debug.mjs` and
+  `samples.mjs` (14 of 14) in Chrome; a warning-free Release build of the solution.
+
+## 2026-12-03: Phase 6.8 to 6.10: a WebGPU renderer, hot reload that keeps state, C# debugging
+
+- **6.8 WebGPU renderer.** `Rustzor.Graphics` has `GpuRenderer3D` (WGSL, 4× MSAA,
+  32-bit indices, one call to JavaScript a frame, meshes uploaded once) beside the
+  WebGL 2 `Renderer3D`; both implement `IRenderer3D`, and `Renderers.CreateAsync`
+  picks WebGPU where the browser has an adapter. `tools/e2e/graphics.mjs` draws one
+  scene (lighting, a selected model, a transparent one, the grid) with both and reads
+  the pixels back: mean difference 2.7 of 255 (multisampled edges), 578 of 2,640
+  sample points covered.
+- **6.9 Hot reload keeps state.** Before `rustzor serve` reloads the page, the fields
+  of every component and singleton or scoped service of the app's assemblies go to
+  `sessionStorage` (`HotReload` in Rustzor.Components); after it, a component of the
+  same type in the same place, and a service of the same type, gets them back once
+  initialised. Parameters, injected services and fields whose type changed take the
+  new code's values. The scroll position is kept. `tools/e2e/hotreload.mjs` edits
+  `tests/HotReloadSmoke` under the CLI and checks a counter, a bound input, a list of
+  objects, a singleton service, two instances of one child component and the scroll
+  position survive, with the edit showing.
+- **6.10 C# debugging.** `rustzor dap` is a Debug Adapter Protocol server: `launch`
+  builds, serves and opens the app; the runtime's debugger hook (`runtime/rustzor-wasm/src/debug.rs`)
+  stops the page at breakpoints and waits on a synchronous request the server holds
+  until the editor continues or steps. Lines and IL offsets, local, parameter, type
+  and field names come from the portable PDBs (`SourceMap.cs`); stepping is by line
+  and over the app's own code. The VS Code extension (0.2.0) contributes the
+  `rustzor` debugger. JetBrains IDEs (LSP4IJ) and Visual Studio (Debug Adapter Host)
+  get documented setups and files in `tools/editors`, **not run here**: no Rider on
+  this machine, and Visual Studio's launch is interactive; no Visual Studio or Rider
+  extension was built. No pause, expression evaluation or exception breakpoints.
+  `tools/e2e/debug.mjs` drives `rustzor dap` against Chrome: breakpoints placed and
+  moved to code, a stop on a click with the page blocked, the stack with App.razor
+  lines, a component's fields (`_count`, a property's backing field, an injected
+  service, a list), a step to the next line with a local's value, an app object's
+  named fields, breakpoints changed while the page runs, continue. The extension's
+  debugger contribution is checked inside VS Code by `test/suite.js`.
+- **Runtime fixes these needed** (RustNetRuntime): `Type.EmptyTypes`,
+  `Type.GetConstructor(Type[])`, `Dictionary.Remove(key, out value)`, and
+  `TryGetValue` giving a value type's default; Conformance 900 checks on .NET and
+  RustCLR.
+
+## 2026-12-02: Phase 6.1 to 6.5 and 6.7: CI for the samples, the missing components and APIs, wider AOT
+
+- **6.1 Samples in CI.** `tools/e2e/samples.mjs` serves the build output of every
+  sample in turn and runs its script (`meet`, `rupa`, `kamargelap`, `siaga`, `tilik`,
+  `loket`, `galasin`, `bening`) or `pages.mjs` over its routes. `rustzor-ci.yml` (in
+  `eng/workflows` and the monorepo's `.github/workflows`) builds the runtime and the
+  solution, then runs `tests/bcl.sh`, `tests/aot.sh`, `components.mjs`,
+  `browser-apis.mjs` and `samples.mjs`. Not yet run on GitHub: that needs a push.
+- **6.3 Browser libraries.** `tests/BrowserSmoke` + `tools/e2e/browser-apis.mjs`
+  exercise the fourteen libraries nothing did: Workers, Notifications, Push,
+  BackgroundSync (through the real service worker, `Rustzor.Sdk/build/service-worker.js`,
+  also offline), OffscreenCanvas, Video, Sensors, WebGPU (compute where Chrome has an
+  adapter), WebXR, Bluetooth, USB, Serial, HID and NFC. The device APIs run against
+  mocks: not tested on hardware, and the docs say so. Bugs found on the way were
+  fixed in the libraries' modules. Chrome 158 headless records no frames as VP8, so
+  the test clip is recorded as VP9.
+- **6.4 Components.** `DataAnnotationsValidator`, `ValidationMessage For`,
+  `InputRadio`/`InputRadioGroup`, `InputFile`, `Virtualize` (items and a provider,
+  placeholders), `HeadContent`/`HeadOutlet`/`PageTitle`, `SectionOutlet`/`SectionContent`,
+  `ErrorBoundary`, route constraints and query parameters. Checked by
+  `tests/ComponentsSmoke` + `tools/e2e/components.mjs`.
+- **6.5 Runtime APIs.** `CancelAfter`; `System.Text.Json` (`JsonSerializer`, in
+  `src/Bcl/Rustzor.Bcl.Json`); `HttpClient` over `fetch` (`Rustzor.Bcl.Http`); data
+  annotations and expression trees; 48 cultures including `id-ID` (in the runtime).
+  The bundler ships a `src/Bcl` part only to an app that uses it. `tests/bcl.sh` runs
+  `tests/BclCheck` on .NET and on rustzor.wasm: 214 lines, identical.
+- **6.7 Wider AOT.** The compiler (`src/Rustzor.Build/Aot`) was rewritten. The module
+  now imports the runtime's memory and works in place: array elements, object fields
+  and statics are read and written where the runtime keeps them, with no copying in
+  or out (`runtime/rustzor-wasm/src/aot.rs`, entry points in the runtime's function
+  table). New: instance methods, your own classes and structs (in arrays, fields,
+  locals, by `ref`), enums, statics, strings (length, characters, equality, literals),
+  `new` of structs and of arrays outside loops, `ref` locals, recursion with a depth
+  limit, `MathF`, `float` rounded to single precision, saturating conversions, and
+  `throw new ArgumentException("…")`. `aot-layout.txt` (written by
+  `build-runtime.sh`) is the contract with the runtime: another layout installs
+  nothing. `tests/aot.sh`: `tests/AotBench` (kernels plus structs, objects, statics,
+  strings, faults, recursion) prints the same on .NET, interpreted and AOT, at about
+  1,700 ms interpreted and 50 ms AOT under Node. KamarGelap, Rupa, Siaga, Bening,
+  Galasin and Tilik built with `RustzorAot=true` pass their e2e scripts in Chrome,
+  with the module installed (Bening: 59 entry points, 1,355 AOT calls at start).
+- **Runtime fixes this needed** (RustNetRuntime, recorded in its `Progress.md`):
+  `float` single precision in the interpreter, saturating float-to-integer casts in
+  the interpreter and the JIT, `float.ToString("R")`, the current culture per program.
+- Verified: `dotnet build Rustzor.slnx -c Release` with no warnings; `tests/bcl.sh`;
+  `tests/aot.sh`; `components.mjs`, `browser-apis.mjs` and `samples.mjs` (all 14) in
+  Chrome; RustNetRuntime Conformance 897 checks on .NET and RustCLR.
+- **6.2 is not done**: `Cargo.toml` still pins `fcabae8`, and the runtime changes
+  above are not committed. The local build uses them through `.cargo/config.toml`.
+
 ## 2026-10-28: VS Code extension on the Marketplace
 
 - `GravicodeStudios.rustzor` 0.1.0 is published (the `.vsix` from CI, the same

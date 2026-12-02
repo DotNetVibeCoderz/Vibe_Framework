@@ -6,7 +6,11 @@ export function install({ ops, dispatch, addHandle }) {
     return true;
   };
   ops["sensors.orientation"] = ({ id }) => {
-    const fn = (e) => dispatch(id, { alpha: e.alpha ?? 0, beta: e.beta ?? 0, gamma: e.gamma ?? 0, absolute: !!e.absolute });
+    const fn = (e) => {
+      // A device without the sensor sends one event with nothing in it.
+      if (e.alpha == null && e.beta == null && e.gamma == null) return;
+      dispatch(id, { alpha: e.alpha ?? 0, beta: e.beta ?? 0, gamma: e.gamma ?? 0, absolute: !!e.absolute });
+    };
     addEventListener("deviceorientation", fn);
     return addHandle(() => removeEventListener("deviceorientation", fn));
   };
@@ -14,6 +18,7 @@ export function install({ ops, dispatch, addHandle }) {
     const fn = (e) => {
       const a = e.acceleration || {};
       const g = e.accelerationIncludingGravity || {};
+      if (a.x == null && g.x == null) return;
       dispatch(id, { x: a.x ?? 0, y: a.y ?? 0, z: a.z ?? 0, gx: g.x ?? 0, gy: g.y ?? 0, gz: g.z ?? 0, interval: e.interval ?? 0 });
     };
     addEventListener("devicemotion", fn);

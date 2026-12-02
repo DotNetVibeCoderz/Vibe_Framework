@@ -1,0 +1,13 @@
+{
+  "id": "rustzor",
+  "name": "Rustzor (C# in the browser)",
+  "url": "https://github.com/DotNetVibeCoderz/Vibe_Framework/tree/main/Rustzor/docs/en/debugging.md",
+  "launch": {
+    "windows": "rustzor.exe dap",
+    "default": "rustzor dap"
+  },
+  "fileTypeMappings": [
+    { "fileType": { "patterns": ["*.razor"] } },
+    { "fileType": { "patterns": ["*.cs"] } }
+  ]
+}

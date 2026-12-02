@@ -72,4 +72,15 @@
     <Project Path="samples/Rupa/Rupa.csproj" />
     <Project Path="samples/Pos/Pos.csproj" />
   </Folder>
+  <Folder Name="/src/Bcl/">
+    <Project Path="src/Bcl/Rustzor.Bcl.Annotations/Rustzor.Bcl.Annotations.csproj" />
+    <Project Path="src/Bcl/Rustzor.Bcl.Expressions/Rustzor.Bcl.Expressions.csproj" />
+    <Project Path="src/Bcl/Rustzor.Bcl.Http/Rustzor.Bcl.Http.csproj" />
+    <Project Path="src/Bcl/Rustzor.Bcl.Json/Rustzor.Bcl.Json.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BclCheck/BclCheck.csproj" />
+    <Project Path="tests/BrowserSmoke/BrowserSmoke.csproj" />
+    <Project Path="tests/ComponentsSmoke/ComponentsSmoke.csproj" />
+  </Folder>
 </Solution>

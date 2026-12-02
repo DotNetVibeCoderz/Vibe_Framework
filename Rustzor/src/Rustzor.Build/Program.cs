@@ -2,7 +2,7 @@ using Rustzor.Build;
 
 // rustzor build tool. Run by the Rustzor MSBuild targets:
 //   bundle <assemblyDir> <entryAssembly> <runtimeDir> <webRoot> [--aot <dir>]
-//   aot    <assemblyDir> <entryAssembly> <outputDir>
+//   aot    <assemblyDir> <entryAssembly> <outputDir> <runtimeDir>
 //
 // Paths may carry a trailing space: MSBuild's Exec quoting turns `dir\"` into an
 // escaped quote, so the targets write `"dir\ "` and the space is trimmed here.
@@ -24,8 +24,8 @@ try
             for (var i = 5; i < args.Length - 1; i++)
                 if (args[i] == "--aot") aot = Arg(args, i + 1);
             return Bundler.Run(Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4), aot);
-        case "aot" when args.Length >= 4:
-            return Rustzor.Build.Aot.AotCompiler.Run(Arg(args, 1), Arg(args, 2), Arg(args, 3));
+        case "aot" when args.Length >= 5:
+            return Rustzor.Build.Aot.AotCompiler.Run(Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4));
         default:
             Console.Error.WriteLine("usage: Rustzor.Build bundle|aot ...");
             return 2;

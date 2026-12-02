@@ -1,0 +1,33 @@
+@page "/files"
+<h1>Files</h1>
+<InputFile id="files" multiple OnChange="Read" />
+<p id="read">@_read</p>
+
+@code {
+    private string _read = "";
+
+    private async Task Read(InputFileChangeEventArgs e)
+    {
+        var all = new List<string>();
+        foreach (var file in e.GetMultipleFiles())
+        {
+            if (file.ContentType == "image/png")
+            {
+                var small = await file.RequestImageFileAsync("image/png", 10, 10);
+                all.Add($"{small.Name} {small.ContentType} {small.Size > 0}");
+                continue;
+            }
+            try
+            {
+                using var reader = new StreamReader(file.OpenReadStream());
+                var text = await reader.ReadToEndAsync();
+                all.Add($"{file.Name} {file.Size} {text.Length} {text[..5]} {file.LastModified.Year > 2000}");
+            }
+            catch (IOException x)
+            {
+                all.Add(x.Message);
+            }
+        }
+        _read = string.Join("; ", all);
+    }
+}

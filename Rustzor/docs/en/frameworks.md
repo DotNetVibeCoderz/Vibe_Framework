@@ -87,7 +87,7 @@ For state sent many times a second, write it once with `JsonWriter` and send it 
 Scene graphs for editors and viewers.
 
 - `Scene2D`: nodes (`Node.Rect`, `Ellipse`, `Line`, `Path`, `Label`, `Picture`, `Group`), hit testing, selection, a viewport with pan and zoom, rendering to a `Canvas2D`, export to SVG and to JSON and back.
-- `Scene3D`: `Model`s built from `Mesh.Cube`, `Box`, `Sphere`, `Cylinder`, `Plane` or a parsed `.obj`, an `OrbitCamera`, picking, rendered by `Renderer3D` on WebGL.
+- `Scene3D`: `Model`s built from `Mesh.Cube`, `Box`, `Sphere`, `Cylinder`, `Plane` or a parsed `.obj`, an `OrbitCamera`, picking. `Renderers.CreateAsync(canvas)` gives a `GpuRenderer3D` on WebGPU (4× multisampling, 32-bit indices, one call to JavaScript a frame) where the browser has an adapter, and the WebGL 2 `Renderer3D` everywhere else; both implement `IRenderer3D` and draw the same picture (`tools/e2e/graphics.mjs` compares their pixels). Pass `preferWebGpu: false` for WebGL 2 only. A canvas that has had one kind of context cannot get the other, so pick the renderer once per canvas.
 - `Color`, `Transform2D`, and `PixelOps` (grayscale, blur and other per-pixel filters).
 
 ```csharp
@@ -97,7 +97,7 @@ scene.Add(Node.Label(40, 160, "Rustzor.Graphics", 22, "#1c1917"));
 scene.Render(canvas, selection);
 string svg = scene.ToSvg();
 
-var renderer = new Renderer3D(gl);
+IRenderer3D renderer = await Renderers.CreateAsync(canvas3d); // "webgpu" or "webgl2" in renderer.Backend
 var world = new Scene3D();
 world.Add(new Model(Mesh.Sphere(0.9), "#14b8a6") { Position = new Vec3(1.2, 0.9, 0) });
 renderer.Render(world);

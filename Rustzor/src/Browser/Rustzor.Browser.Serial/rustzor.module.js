@@ -1,5 +1,5 @@
 // Rustzor.Browser.Serial — Web Serial, line-oriented.
-export function install({ ops, dispatch, addHandle, getHandle }) {
+export function install({ ops, dispatch, addHandle, getHandle, releaseHandle }) {
   ops["serial.supported"] = () => "serial" in navigator;
   ops["serial.request"] = async ({ vendor }) =>
     addHandle({ port: await navigator.serial.requestPort(vendor ? { filters: [{ usbVendorId: vendor }] } : {}), reading: false });
@@ -16,7 +16,7 @@ export function install({ ops, dispatch, addHandle, getHandle }) {
   ops["serial.read"] = ({ h, id }) => {
     const box = getHandle(h);
     box.reading = true;
-    (async () => {
+    box.loop = (async () => {
       const decoder = new TextDecoder();
       let buffer = "";
       while (box.reading && box.port.readable) {
@@ -45,7 +45,10 @@ export function install({ ops, dispatch, addHandle, getHandle }) {
     if (!box) return true;
     box.reading = false;
     await box.reader?.cancel().catch(() => {});
-    await box.port.close().catch(() => {});
+    // The port will not close while the read loop still holds its stream.
+    await box.loop;
+    await box.port.close();
+    releaseHandle(h);
     return true;
   };
 }

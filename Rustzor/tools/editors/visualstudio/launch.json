@@ -1,0 +1,10 @@
+{
+  "name": "Rustzor: debug in the browser",
+  "type": "rustzor",
+  "request": "launch",
+  "$adapter": "C:\\Users\\<you>\\.dotnet\\tools\\rustzor.exe",
+  "$adapterArgs": "dap",
+  "project": "C:\\path\\to\\YourApp",
+  "port": 5080,
+  "openBrowser": true
+}

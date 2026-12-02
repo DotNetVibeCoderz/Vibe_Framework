@@ -17,7 +17,7 @@
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { launch } from "./chrome.mjs";
+import { launch, timing } from "./chrome.mjs";
 
 const base = (process.argv[2] ?? "http://localhost:5361").replace(/\/$/, "");
 const here = dirname(fileURLToPath(import.meta.url));
@@ -282,7 +282,7 @@ const stats = await bn(() => {
   const f = globalThis.__bn.V.frames.slice().sort((a, b) => a - b);
   return { n: f.length, p50: f[Math.floor(f.length / 2)], p95: f[Math.floor(f.length * 0.95)] };
 });
-check("orbiting with the clock at 60×: frames stay cheap", stats.n > 30 && stats.p95 < 12, `p50 ${stats.p50?.toFixed(2)} ms, p95 ${stats.p95?.toFixed(2)} ms over ${stats.n} frames`);
+check("orbiting with the clock at 60×: frames stay cheap", timing(stats.n > 30 && stats.p95 < 12), `p50 ${stats.p50?.toFixed(2)} ms, p95 ${stats.p95?.toFixed(2)} ms over ${stats.n} frames`);
 
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const pp = await phone.newPage();

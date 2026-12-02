@@ -1,0 +1,21 @@
+@page "/culture"
+@using System.Globalization
+
+<button id="id" @onclick='() => Use("id-ID")'>id-ID</button>
+<button id="en" @onclick='() => Use("en-US")'>en-US</button>
+<button id="none" @onclick='() => Use("")'>invariant</button>
+<p id="text">@Price | @Price.ToString("C0") | @Day.ToString("dddd, d MMMM yyyy") | @Day.ToString("t") | @($"{Price:N1}")</p>
+<svg width="20" height="20"><rect id="shape" width="@Price" height="@((decimal)1.5)"></rect></svg>
+<input id="number" type="number" step="0.1" @bind="Price" @bind:event="oninput" />
+<input id="date" type="date" @bind="Day" />
+<EditForm Model="this">
+    <InputNumber id="form" @bind-Value="Price" step="0.1" />
+    <InputDate id="formdate" Type="InputDateType.DateTimeLocal" @bind-Value="Day" />
+</EditForm>
+
+@code {
+    public double Price { get; set; } = 1234.5;
+    public DateTime Day { get; set; } = new(2026, 8, 17, 9, 5, 0);
+
+    private void Use(string name) => CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
+}

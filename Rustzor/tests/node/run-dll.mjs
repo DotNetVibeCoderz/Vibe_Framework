@@ -25,6 +25,7 @@ try {
   code = -1;
 }
 const ms = performance.now() - t0;
-process.stdout.write(out.join("\n") + "\n");
 if (process.env.RZ_STATS) console.error(JSON.stringify({ ms, code, ...rt.stats() }));
+// Once nothing is waiting any more: a timer can still be writing.
+process.once("beforeExit", () => process.stdout.write(out.join("\n") + "\n"));
 process.exitCode = code < 0 ? 1 : 0;

@@ -10,7 +10,7 @@ Rustzor adalah platform web untuk C#. Anda menulis Razor component dan kode C# b
 
 Model pemrogramannya sama dengan Blazor: file `.razor`, `@code`, `@bind`, `EventCallback`, routing, layout, dependency injection, dan form. Di sekelilingnya tersedia component kit, library C# untuk setiap API browser, framework untuk data, game, grafis, dan AI, integrasi dengan library UI dan chart JavaScript populer, serta client untuk SignalR dan gRPC-Web.
 
-> **Preview.** Ini adalah versi `0.1.0-preview.3`. Bagian inti sudah berfungsi dan diuji per aplikasi (enam sample app dan dua puluh satu template hasil generate berjalan di Chrome), tetapi API masih bisa berubah sebelum 1.0. Lihat [apa saja yang belum didukung](docs/id/limitations.md).
+> **Preview.** Ini adalah versi `0.1.0-preview.4`. Bagian inti sudah berfungsi dan diuji per aplikasi (enam sample app dan dua puluh satu template hasil generate berjalan di Chrome), tetapi API masih bisa berubah sebelum 1.0. Lihat [apa saja yang belum didukung](docs/id/limitations.md).
 
 ## Memulai aplikasi
 
@@ -27,9 +27,9 @@ Atau secara manual:
 
 ```xml
 <!-- HelloRustzor.csproj -->
-<Project Sdk="Rustzor.Sdk/0.1.0-preview.3">
+<Project Sdk="Rustzor.Sdk/0.1.0-preview.4">
   <ItemGroup>
-    <PackageReference Include="Rustzor.UI" Version="0.1.0-preview.3" />
+    <PackageReference Include="Rustzor.UI" Version="0.1.0-preview.4" />
   </ItemGroup>
 </Project>
 ```
@@ -84,7 +84,7 @@ flowchart LR
 ```
 
 - **Mode interpreted** (default): RustNetRuntime meng-interpret IL Anda. Reflection penuh, build cepat, dan runtime yang sama dengan yang berjalan di desktop maupun mikrokontroler.
-- **Mode AOT** (`-p:RustzorAot=true`): build juga mengompilasi method static numerik yang sering dipanggil (hot) ke WebAssembly; sisanya tetap di-interpret, sehingga hasilnya tidak pernah berubah, hanya kecepatannya. Lihat [mode build](docs/id/aot.md).
+- **Mode AOT** (`-p:RustzorAot=true`): build juga mengompilasi method aplikasi yang bekerja dengan angka, array, struct dan objek ke WebAssembly, langsung di memori runtime; sisanya tetap di-interpret, sehingga hasilnya tidak pernah berubah, hanya kecepatannya. Lihat [mode build](docs/id/aot.md).
 
 Component di-render ke virtual DOM di C#; runtime hanya mengirimkan patch-nya ke browser. Setiap library membawa JavaScript-nya sendiri (`rustzor.module.js`, di-embed di dalam assembly-nya), sehingga aplikasi hanya mengunduh kode browser dari library yang benar-benar di-reference. [Arsitektur](docs/id/architecture.md).
 

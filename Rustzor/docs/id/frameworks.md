@@ -87,7 +87,7 @@ Untuk keadaan yang dikirim berkali-kali per detik, tulis sekali dengan `JsonWrit
 Scene graph untuk editor dan viewer.
 
 - `Scene2D`: node (`Node.Rect`, `Ellipse`, `Line`, `Path`, `Label`, `Picture`, `Group`), hit testing, seleksi, viewport dengan pan dan zoom, rendering ke `Canvas2D`, ekspor ke SVG serta ke JSON dan sebaliknya.
-- `Scene3D`: `Model` yang dibangun dari `Mesh.Cube`, `Box`, `Sphere`, `Cylinder`, `Plane`, atau file `.obj` yang di-parse, sebuah `OrbitCamera`, picking, dan di-render oleh `Renderer3D` di atas WebGL.
+- `Scene3D`: `Model` yang dibangun dari `Mesh.Cube`, `Box`, `Sphere`, `Cylinder`, `Plane`, atau file `.obj` yang di-parse, sebuah `OrbitCamera`, dan picking. `Renderers.CreateAsync(canvas)` memberi `GpuRenderer3D` di atas WebGPU (multisampling 4×, indeks 32-bit, satu panggilan ke JavaScript per frame) bila browser punya adapter, dan `Renderer3D` WebGL 2 di tempat lain; keduanya mengimplementasikan `IRenderer3D` dan menggambar hasil yang sama (`tools/e2e/graphics.mjs` membandingkan pikselnya). Berikan `preferWebGpu: false` untuk WebGL 2 saja. Kanvas yang sudah punya satu jenis konteks tidak bisa mendapat jenis lain, jadi pilih renderer sekali per kanvas.
 - `Color`, `Transform2D`, dan `PixelOps` (grayscale, blur, dan filter per-piksel lainnya).
 
 ```csharp
@@ -97,7 +97,7 @@ scene.Add(Node.Label(40, 160, "Rustzor.Graphics", 22, "#1c1917"));
 scene.Render(canvas, selection);
 string svg = scene.ToSvg();
 
-var renderer = new Renderer3D(gl);
+IRenderer3D renderer = await Renderers.CreateAsync(canvas3d); // "webgpu" atau "webgl2" di renderer.Backend
 var world = new Scene3D();
 world.Add(new Model(Mesh.Sphere(0.9), "#14b8a6") { Position = new Vec3(1.2, 0.9, 0) });
 renderer.Render(world);

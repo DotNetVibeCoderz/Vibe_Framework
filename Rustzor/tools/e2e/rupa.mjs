@@ -4,7 +4,7 @@
 // text, the pen, SVG and PNG export, autosave across a reload, and how long a
 // drag takes with 300 shapes on the page.
 // usage: node rupa.mjs <base-url>   (the built site served, e.g. by tools/dev/serve.mjs)
-import { launch } from "./chrome.mjs";
+import { launch, timing } from "./chrome.mjs";
 
 const base = (process.argv[2] ?? "http://localhost:5310").replace(/\/$/, "");
 const browser = await launch();
@@ -288,7 +288,7 @@ const one = await pace("drag 1 of 300 shapes", c0, { x: c0.x + 240, y: c0.y + 12
 s = await inspect();
 const moved = s.doc.layers.find((l) => l.id === stress.id).children.find((c) => c.id === top.id);
 check("the dragged shape moved", Math.abs(moved.x - top.x - 240 / s.zoom) < 8, `dx ${(moved.x - top.x).toFixed(1)}`);
-check("dragging one of 300 shapes keeps up with the display", one.frame <= 20 && one.median < 16.7, `${one.fps.toFixed(0)} fps, work median ${one.median.toFixed(1)} ms`);
+check("dragging one of 300 shapes keeps up with the display", timing(one.frame <= 20 && one.median < 16.7), `${one.fps.toFixed(0)} fps, work median ${one.median.toFixed(1)} ms`);
 const a = await S(stress.x + 10, stress.y + 10);
 const b = await S(stress.x + stress.w - 10, stress.y + stress.h / 2);
 await page.keyboard.press("Escape");

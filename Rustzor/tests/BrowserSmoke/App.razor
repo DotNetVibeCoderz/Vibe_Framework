@@ -1,0 +1,345 @@
+@using Rustzor.Browser.BackgroundSync
+@using Rustzor.Browser.Bluetooth
+@using Rustzor.Browser.HID
+@using Rustzor.Browser.NFC
+@using Rustzor.Browser.Notifications
+@using Rustzor.Browser.OffscreenCanvas
+@using Rustzor.Browser.Push
+@using Rustzor.Browser.Sensors
+@using Rustzor.Browser.Serial
+@using Rustzor.Browser.USB
+@using Rustzor.Browser.Video
+@using Rustzor.Browser.WebGL
+@using Rustzor.Browser.WebGPU
+@using Rustzor.Browser.WebXR
+@using Rustzor.Browser.Workers
+
+<button id="run" @onclick="RunAll">Run</button>
+<p id="state">@_state</p>
+<ul>
+    @foreach (var r in _results)
+    {
+        <li class="result" data-ok="@(r.Ok ? "1" : "0")">@r.Name: @r.Detail</li>
+    }
+</ul>
+<canvas @ref="_worker2d" id="worker2d" width="20" height="20"></canvas>
+<canvas @ref="_shader" id="shader" style="width:40px;height:40px"></canvas>
+<canvas @ref="_gl" id="gl" style="width:40px;height:40px"></canvas>
+<video @ref="_video" id="video" muted width="64" height="48"></video>
+
+@code {
+    private sealed record Result(string Name, bool Ok, string Detail);
+
+    private readonly List<Result> _results = new();
+    private string _state = "ready";
+    private ElementReference _worker2d, _shader, _gl, _video;
+
+    private async Task RunAll()
+    {
+        _state = "running";
+        await Check("Workers: a worker answers, and reports its errors", Workers);
+        await Check("Workers: the SDK's service worker registers", ServiceWorker);
+        await Check("Notifications: shown, and a click reaches C#", Notifications);
+        await Check("Push: subscribe, read back, unsubscribe", PushApi);
+        await Check("BackgroundSync: register, tags, the outbox is sent and emptied", Sync);
+        await Check("OffscreenCanvas: a drawing, an SVG, a canvas in a worker", OffscreenApi);
+        await Check("Video: load, seek, capture a frame, time updates", VideoApi);
+        await Check("Sensors: orientation, motion, Generic Sensor, battery, wake lock", SensorsApi);
+        await Check("WebGPU: compute, an error in the shader, a shader canvas", GpuApi);
+        await Check("WebXR: poses without drawing", XrPoses);
+        await Check("WebXR: two eyes drawn with WebGL", XrDrawn);
+        await Check("Bluetooth: request, read, write, notify", BleApi);
+        await Check("USB: open, transfers, a stall is an error", UsbApi);
+        await Check("Serial: lines in, text out, the port really closes", SerialApi);
+        await Check("HID: a report each way", HidApi);
+        await Check("NFC: scan and write", NfcApi);
+        _state = "done";
+    }
+
+    private async Task Check(string name, Func<Task<string>> test)
+    {
+        Result r;
+        try
+        {
+            var work = test();
+            if (await Task.WhenAny(work, Scheduler.Delay(15000)) != work) r = new(name, false, "timed out");
+            else r = new(name, true, await work);
+        }
+        catch (Exception e)
+        {
+            r = new(name, false, e.GetType().Name + ": " + e.Message);
+        }
+        _results.Add(r);
+        StateHasChanged();
+    }
+
+    private static void Equal<T>(T expected, T actual, string what)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"{what}: expected {expected}, got {actual}");
+    }
+
+    private static async Task Until(Func<bool> condition, string what)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            if (condition()) return;
+            await Scheduler.Delay(50);
+        }
+        throw new Exception("never happened: " + what);
+    }
+
+    private static string Bytes(byte[] b) => string.Join(",", b);
+
+    private async Task<string> Workers()
+    {
+        using var w = WebWorker.FromSource("onmessage = e => { if (e.data.n < 0) throw new Error('negative'); postMessage({ sum: e.data.n * (e.data.n + 1) / 2 }); }");
+        string? error = null;
+        w.OnError += m => error = m;
+        Equal(5050, (await w.RequestAsync(new Dictionary<string, object> { ["n"] = 100 }))["sum"].AsInt(), "sum");
+        w.Post(new Dictionary<string, object> { ["n"] = -1 });
+        await Until(() => error is not null, "worker error");
+        return error!;
+    }
+
+    private async Task<string> ServiceWorker()
+    {
+        Equal(true, ServiceWorkers.IsSupported, "supported");
+        var scope = await ServiceWorkers.RegisterAsync();
+        Equal(false, await ServiceWorkers.UpdateAvailableAsync(), "update waiting");
+        return scope;
+    }
+
+    private async Task<string> Notifications()
+    {
+        Equal(true, await Notifier.RequestPermissionAsync(), "permission");
+        var clicked = false;
+        Notifier.Show("Order ready", "Table 4", tag: "t4", onClick: () => clicked = true);
+        Js.Call("js.eval", Js.Args("code", "mocks.notifications[0].onclick()"));
+        await Until(() => clicked, "click");
+        // The way Chrome on Android needs it: through the service worker.
+        Js.Call("js.eval", Js.Args("code", "mocks.android = true"));
+        Notifier.Show("Through the worker", tag: "sw");
+        await Until(() => Js.Call("js.eval", Js.Args("code", "mocks.swNotification ?? ''")).AsString() == "Through the worker", "service worker notification");
+        await AppBadge.SetAsync(3);
+        return "permission " + Notifier.Permission;
+    }
+
+    private async Task<string> PushApi()
+    {
+        Equal(true, PushManager.IsSupported, "supported");
+        var json = await PushManager.SubscribeAsync("BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U");
+        Equal("https://push.example/abc", JsonValue.Parse(json)["endpoint"].AsString(), "endpoint");
+        Equal(json, await PushManager.GetSubscriptionAsync(), "current subscription");
+        Equal(true, await PushManager.UnsubscribeAsync(), "unsubscribed");
+        Equal(null, await PushManager.GetSubscriptionAsync(), "after unsubscribing");
+        return "ok";
+    }
+
+    private async Task<string> Sync()
+    {
+        Equal(true, SyncManager.IsSupported, "supported");
+        await Outbox.EnqueueAsync("/outbox-target", "POST", "{\"order\":7}");
+        await Outbox.EnqueueAsync("/outbox-target", "PUT", "{\"order\":8}");
+        await Outbox.FlushAsync();
+        Equal(0, await Outbox.CountAsync(), "left in the outbox");
+        return "sent";
+    }
+
+    private async Task<string> OffscreenApi()
+    {
+        Equal(true, Offscreen.IsSupported, "supported");
+        var png = await Offscreen.RenderAsync(4, 4, "ctx.fillStyle='#f00';ctx.fillRect(0,0,w,h)");
+        Equal("255,0,0,255", await Pixel(png), "drawn pixel");
+        var svg = await Offscreen.SvgToPngAsync("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='#00f'/></svg>", 8, 8);
+        Equal("0,0,255,255", await Pixel(svg), "SVG pixel");
+        using var w = Offscreen.TransferToWorker(_worker2d, "draw-worker.js");
+        w.Post(new Dictionary<string, object> { ["color"] = "#0f0" });
+        for (var i = 0; i < 60; i++)
+        {
+            await Scheduler.Delay(50);
+            if (Js.Call("js.eval", Js.Args("code", "mocks.pixelOf(document.getElementById('worker2d'))")).AsString() == "0,255,0,255") return "ok";
+        }
+        throw new Exception("the worker did not draw");
+    }
+
+    private static async Task<string> Pixel(string dataUrl) => (await Js.CallAsync("js.call", Js.Args("path", "mocks.pixel", "args", new[] { dataUrl }))).AsString();
+
+    private async Task<string> VideoApi()
+    {
+        var v = new VideoPlayer(_video);
+        v.Load(Js.Call("js.eval", Js.Args("code", "mocks.clip")).AsString());
+        var updates = 0;
+        using (v.OnTimeUpdate((t, d) => updates++))
+        {
+            v.Muted = true;
+            await v.PlayAsync();
+            await Until(() => v.CurrentTime > 0.1, "playing");
+            v.Pause();
+            Equal(true, v.Paused, "paused");
+            v.Volume = 0.5;
+            Equal(0.5, v.Volume, "volume");
+            v.CurrentTime = 0.5;
+            await Until(() => updates > 0 && Math.Abs(v.CurrentTime - 0.5) < 0.2, "seek");
+        }
+        var rgba = (await Pixel(v.CaptureFrame("image/png"))).Split(',');
+        if (int.Parse(rgba[0]) < 180 || int.Parse(rgba[2]) > 90) throw new Exception("the frame is not the clip's red: " + string.Join(",", rgba));
+        return $"{updates} time updates";
+    }
+
+    private async Task<string> SensorsApi()
+    {
+        Equal(true, await DeviceSensors.RequestPermissionAsync(), "permission");
+        Orientation o = default;
+        Motion m = default;
+        Reading3 r = default;
+        string? missing = null;
+        using (DeviceSensors.OnOrientation(x => o = x))
+        using (DeviceSensors.OnMotion(x => m = x))
+        using (DeviceSensors.Start("Gyroscope", 30, x => r = x))
+        using (DeviceSensors.Start("NoSuchSensor", 30, _ => { }, e => missing = e))
+        {
+            Js.Call("js.eval", Js.Args("code", "mocks.move()"));
+            await Until(() => o.Alpha == 10 && m.X == 1.5 && r.Z == 3 && missing is not null, $"readings ({o}, {m}, {r}, {missing})");
+        }
+        Js.Call("js.eval", Js.Args("code", "mocks.move(99)"));
+        await Scheduler.Delay(50);
+        Equal(10.0, o.Alpha, "after disposing");
+        var b = await DeviceSensors.GetBatteryAsync();
+        Equal(true, b is not null, "battery");
+        (await DeviceSensors.KeepScreenOnAsync()).Dispose();
+        return $"battery {b!.Level}";
+    }
+
+    private async Task<string> GpuApi()
+    {
+        if (!Gpu.IsSupported || !Js.Call("js.eval", Js.Args("code", "mocks.hasGpu")).AsBool()) return "SKIPPED: no WebGPU adapter here";
+        var info = await Gpu.InitializeAsync();
+        const string Double = "@group(0) @binding(0) var<storage, read> a: array<f32>; @group(0) @binding(1) var<storage, read_write> b: array<f32>; @group(0) @binding(2) var<uniform> p: vec4f;\n@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) i: vec3u) { b[i.x] = a[i.x] * p.x + 1.0; }";
+        var result = await Gpu.ComputeAsync(Double, new float[] { 1, 2, 3, 4, 5 }, 5, 5, 1, 2f);
+        Equal("3,5,7,9,11", string.Join(",", result), "compute");
+        // A shader that ignores the parameters.
+        var copy = await Gpu.ComputeAsync(Double.Replace("* p.x + 1.0", ""), new float[] { 4, 5, 6, 7 }, 4, 4);
+        Equal("4,5,6,7", string.Join(",", copy), "copy");
+        string? error = null;
+        try { await Gpu.ComputeAsync("fn main( {", new float[] { 1 }, 1, 1); }
+        catch (Exception e) { error = e.Message; }
+        Equal(true, error?.StartsWith("WGSL:") == true, "a shader error is reported: " + error);
+        using var canvas = await ShaderCanvas.CreateAsync(_shader, "@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return vec4f(0.0, u.p[0].x, 0.0, 1.0); }");
+        canvas.Draw(0, 0, 0, 1f);
+        Equal("0,255,0,255", Js.Call("js.eval", Js.Args("code", "mocks.pixelOf(document.getElementById('shader'))")).AsString(), "shader pixel");
+        using var still = await ShaderCanvas.CreateAsync(_shader, "@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }");
+        still.Draw(0);
+        return $"{info.Vendor} {info.Architecture} {info.Description}".Trim();
+    }
+
+    private async Task<string> XrPoses()
+    {
+        Equal(true, await Xr.IsSessionSupportedAsync("immersive-vr"), "supported");
+        var poses = 0;
+        XrPose last = default;
+        var session = await Xr.StartAsync("immersive-vr", (XrPose p) => { poses++; last = p; });
+        var ended = false;
+        session.Ended += () => ended = true;
+        await Until(() => poses >= 3, "poses");
+        Equal(1.6, last.Y, "height");
+        await session.EndAsync();
+        await Until(() => ended, "ended");
+        var after = poses;
+        await Scheduler.Delay(100);
+        Equal(after, poses, "frames after the end");
+        return $"{poses} frames";
+    }
+
+    private async Task<string> XrDrawn()
+    {
+        var gl = GlContext.FromElement(_gl, xrCompatible: true);
+        XrFrame? frame = null;
+        using var session = await Xr.StartAsync("immersive-vr", gl.Handle, (XrFrame f) =>
+        {
+            frame = f;
+            gl.ClearColor(0, 0, 0).Clear();
+            foreach (var v in f.Views) gl.Viewport(v.X, v.Y, v.Width, v.Height);
+            gl.Flush();
+        });
+        await Until(() => frame is not null, "a frame");
+        Equal(2, frame!.Views.Count, "views");
+        Equal("right", frame.Views[1].Eye, "second eye");
+        Equal(100, frame.Views[1].X, "second viewport");
+        Equal(16, frame.Views[0].Projection.Length, "projection");
+        return "2 views";
+    }
+
+    private async Task<string> BleApi()
+    {
+        Equal(true, await Ble.IsAvailableAsync(), "available");
+        var d = await Ble.RequestDeviceAsync(new[] { "heart_rate" });
+        Equal("Mock HR", d.Name, "name");
+        await d.ConnectAsync();
+        Equal("87", Bytes(await d.ReadAsync("battery_service", "battery_level")), "battery");
+        await d.WriteAsync("heart_rate", "heart_rate_control_point", new byte[] { 1 });
+        var bpm = 0;
+        await d.SubscribeAsync("heart_rate", "heart_rate_measurement", v => bpm = BleDevice.ParseHeartRate(v));
+        Js.Call("js.eval", Js.Args("code", "mocks.heartbeat(72)"));
+        await Until(() => bpm == 72, "heart rate");
+        d.Disconnect();
+        return "72 bpm";
+    }
+
+    private async Task<string> UsbApi()
+    {
+        var d = await UsbDevice.RequestAsync(0x2341);
+        Equal("Mock USB", d.ProductName, "name");
+        await d.OpenAsync();
+        await d.ControlOutAsync(1, 2, 3, new byte[] { 9 });
+        var data = new byte[200_000];
+        for (var i = 0; i < data.Length; i += 997) data[i] = (byte)i;
+        await d.TransferOutAsync(1, data);
+        var back = await d.TransferInAsync(1, data.Length);
+        Equal(data.Length, back.Length, "length");
+        Equal(data[997 * 50], back[997 * 50], "content");
+        string? error = null;
+        try { await d.TransferInAsync(2, 8); }
+        catch (JsException e) { error = e.Message; }
+        Equal("USB transfer in: stall", error, "stall");
+        await d.CloseAsync();
+        return "200 KB each way";
+    }
+
+    private async Task<string> SerialApi()
+    {
+        var p = await SerialPort.RequestAsync(0x2341);
+        await p.OpenAsync(9600);
+        var lines = new List<string>();
+        p.StartReading(lines.Add);
+        await p.WriteLineAsync("ping");
+        await Until(() => lines.Count == 2, "two lines");
+        Equal("echo ping|suhu 27°", string.Join("|", lines), "lines");
+        await p.CloseAsync();
+        Equal("closed", Js.Call("js.eval", Js.Args("code", "mocks.serialState")).AsString(), "port");
+        return string.Join("|", lines);
+    }
+
+    private async Task<string> HidApi()
+    {
+        var d = await HidDevice.RequestAsync(0x054c);
+        Equal("Mock Pad", d!.ProductName, "name");
+        await d.OpenAsync();
+        var got = "";
+        d.OnInputReport((id, data) => got = id + ":" + Bytes(data));
+        await d.SendReportAsync(5, new byte[] { 1, 2, 3 });
+        await Until(() => got == "5:1,2,3", "the report back");
+        await d.CloseAsync();
+        return got;
+    }
+
+    private async Task<string> NfcApi()
+    {
+        Equal(true, Nfc.IsSupported, "supported");
+        NfcTag? tag = null;
+        using (await Nfc.ScanAsync(t => tag = t)) await Until(() => tag is not null, "a tag already in reach");
+        Equal("04:a1|Gudang 3", tag!.SerialNumber + "|" + tag.Records[0].Data, "tag");
+        await Nfc.WriteTextAsync("https://example.com", asUrl: true);
+        Equal("url https://example.com", Js.Call("js.eval", Js.Args("code", "mocks.nfcWritten")).AsString(), "written");
+        return "ok";
+    }
+}

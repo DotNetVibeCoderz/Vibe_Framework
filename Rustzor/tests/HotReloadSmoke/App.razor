@@ -1,0 +1,25 @@
+@inject Basket Basket
+<h1>Hot reload</h1>
+<p>count <span id="count">@_count</span> <button id="inc" @onclick="() => _count++">+1</button></p>
+<p><input id="name" @bind="Name" @bind:event="oninput" /> name <span id="echo">@Name</span></p>
+<p>lines <span id="lines">@string.Join(",", _lines.Select(l => l.Name + "=" + l.Count))</span>
+   <button id="add" @onclick="Add">add</button></p>
+<p>basket <span id="basket">@string.Join(",", Basket.Items)</span> <button id="buy" @onclick="Buy">buy</button></p>
+<Edited Title="from the parent" />
+<Edited Title="second" />
+<div style="height:3000px"></div>
+
+@code {
+    private int _count;
+    private readonly List<Line> _lines = new();
+    private string Name { get; set; } = "";
+
+    private void Add()
+    {
+        var n = _lines.Count;
+        var line = new Line { Name = "l" + n, Count = n * 2 };
+        _lines.Add(line);
+    }
+
+    private void Buy() => Basket.Items.Add("item" + Basket.Items.Count);
+}

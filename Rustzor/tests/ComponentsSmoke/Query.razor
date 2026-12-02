@@ -1,0 +1,17 @@
+@page "/query"
+@inject NavigationManager Navigation
+<h1>Query</h1>
+<p id="query">@Search|@Page|@string.Join("+", Tags ?? [])|@Max|@Open</p>
+<QueryChild />
+<button id="next" @onclick='() => Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("page", (Page ?? 1) + 1))'>Next</button>
+<button id="clear" @onclick="Clear">Clear</button>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
+    [Parameter, SupplyParameterFromQuery] public int? Page { get; set; }
+    [SupplyParameterFromQuery(Name = "tag")] public string[]? Tags { get; set; }
+    [SupplyParameterFromQuery] public decimal Max { get; set; }
+    [SupplyParameterFromQuery] public bool Open { get; set; }
+
+    private void Clear() => Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["q"] = null, ["page"] = null, ["tag"] = new[] { "x y" } }));
+}

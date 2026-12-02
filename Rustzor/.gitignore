@@ -20,5 +20,9 @@ node_modules/
 # Claude Code, per-person settings
 .claude/settings.local.json
 
+# Local MCP servers and their logs
+.mcp.json
+Rodin3D_History.json
+
 # Built by CI (npx @vscode/vsce package)
 *.vsix

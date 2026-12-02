@@ -8,7 +8,7 @@
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { launch } from "./chrome.mjs";
+import { launch, timing } from "./chrome.mjs";
 
 const base = (process.argv[2] ?? "http://localhost:5330").replace(/\/$/, "");
 const data = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "samples", "Siaga", "wwwroot", "data");
@@ -334,7 +334,7 @@ const sample = {
   const s = await page.evaluate(() => ({ frames: [...globalThis.__sgStats.frames], vertices: [...globalThis.__sg.M.layers.values()].reduce((n, L) => n + L.features.reduce((m, f) => m + (f.geo.t === "pt" ? 1 : f.geo.t === "ln" ? f.geo.parts.reduce((k, p) => k + p.length, 0) : f.geo.polys.reduce((k, p) => k + p.reduce((q, r) => q + r.length, 0), 0)), 0), 0) }));
   const sorted = s.frames.sort((a, b) => a - b);
   const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
-  check("a frame draws well inside 16 ms while panning and zooming", q(0.5) < 16 && sorted.length > 40,
+  check("a frame draws well inside 16 ms while panning and zooming", timing(q(0.5) < 16 && sorted.length > 40),
     `${sorted.length} frames, ${s.vertices.toLocaleString("en")} vertices: median ${q(0.5).toFixed(1)} ms, p95 ${q(0.95).toFixed(1)} ms`);
 }
 

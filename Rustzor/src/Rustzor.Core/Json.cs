@@ -119,7 +119,7 @@ public sealed class JsonValue
 
     internal static string FormatNumber(double d)
     {
-        if (d == Math.Floor(d) && Math.Abs(d) < 1e15) return ((long)d).ToString();
+        if (d == Math.Floor(d) && Math.Abs(d) < 1e15) return ((long)d).ToString(CultureInfo.InvariantCulture);
         return d.ToString("R", CultureInfo.InvariantCulture);
     }
 

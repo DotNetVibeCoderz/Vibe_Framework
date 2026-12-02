@@ -1,0 +1,8 @@
+@code {
+    [Parameter] public bool Async { get; set; }
+    protected override async Task OnInitializedAsync()
+    {
+        if (Async) await Task.Delay(5);
+        throw new InvalidOperationException("from the start " + Async);
+    }
+}

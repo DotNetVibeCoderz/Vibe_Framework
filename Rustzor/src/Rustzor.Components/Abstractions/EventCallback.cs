@@ -177,9 +177,11 @@ public static class EventCallbackFactoryBinderExtensions
 
     public static EventCallback<ChangeEventArgs> CreateBinder(this EventCallbackFactory factory, object receiver, Action<DateTime> setter, DateTime existingValue, CultureInfo? culture = null) =>
         Binder(receiver, setter, v => BindConverter.ToDateTime(v, existingValue));
-    public static EventCallback<ChangeEventArgs> CreateBinder(this EventCallbackFactory factory, object receiver, Action<DateTime> setter, DateTime existingValue, string format, CultureInfo? culture = null) =>
-        Binder(receiver, setter, v => BindConverter.ToDateTime(v, existingValue));
 
+    public static EventCallback<ChangeEventArgs> CreateBinder<T>(this EventCallbackFactory factory, object receiver, Action<T> setter, T existingValue, string format, CultureInfo? culture = null) =>
+        Binder(receiver, setter, v => BindConverter.Convert(v, existingValue, format));
+    public static EventCallback<ChangeEventArgs> CreateBinder<T>(this EventCallbackFactory factory, object receiver, Func<T, Task> setter, T existingValue, string format, CultureInfo? culture = null) =>
+        BinderAsync(receiver, setter, v => BindConverter.Convert(v, existingValue, format));
     public static EventCallback<ChangeEventArgs> CreateBinder<T>(this EventCallbackFactory factory, object receiver, Action<T> setter, T existingValue, CultureInfo? culture = null) =>
         Binder(receiver, setter, v => BindConverter.Convert(v, existingValue));
     public static EventCallback<ChangeEventArgs> CreateBinder<T>(this EventCallbackFactory factory, object receiver, Func<T, Task> setter, T existingValue, CultureInfo? culture = null) =>
@@ -191,31 +193,20 @@ public static class BindConverter
 {
     public static string? FormatValue(string? value, CultureInfo? culture = null) => value;
     public static bool FormatValue(bool value, CultureInfo? culture = null) => value;
-    public static string FormatValue(int value, CultureInfo? culture = null) => value.ToString();
-    public static string FormatValue(long value, CultureInfo? culture = null) => value.ToString();
+    public static string FormatValue(int value, CultureInfo? culture = null) => value.ToString(CultureInfo.InvariantCulture);
+    public static string FormatValue(long value, CultureInfo? culture = null) => value.ToString(CultureInfo.InvariantCulture);
     public static string FormatValue(double value, CultureInfo? culture = null) => value.ToString(CultureInfo.InvariantCulture);
     public static string FormatValue(float value, CultureInfo? culture = null) => ((double)value).ToString(CultureInfo.InvariantCulture);
     public static string FormatValue(decimal value, CultureInfo? culture = null) => value.ToString(CultureInfo.InvariantCulture);
-    public static string? FormatValue(int? value, CultureInfo? culture = null) => value?.ToString();
+    public static string? FormatValue(int? value, CultureInfo? culture = null) => value?.ToString(CultureInfo.InvariantCulture);
     public static string? FormatValue(double? value, CultureInfo? culture = null) => value?.ToString(CultureInfo.InvariantCulture);
     public static string? FormatValue(decimal? value, CultureInfo? culture = null) => value?.ToString(CultureInfo.InvariantCulture);
-    public static string FormatValue(DateTime value, CultureInfo? culture = null) => value.ToString("yyyy-MM-dd");
-    public static string FormatValue(DateTime value, string format, CultureInfo? culture = null) => value.ToString(format);
+    public static string FormatValue(DateTime value, CultureInfo? culture = null) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public static string FormatValue(DateTime value, string format, CultureInfo? culture = null) => value.ToString(format, CultureInfo.InvariantCulture);
 
-    public static object? FormatValue<T>(T value, CultureInfo? culture = null)
-    {
-        switch (value)
-        {
-            case null: return null;
-            case string s: return s;
-            case bool b: return b;
-            case double d: return d.ToString(CultureInfo.InvariantCulture);
-            case decimal m: return m.ToString(CultureInfo.InvariantCulture);
-            case DateTime dt: return dt.ToString("yyyy-MM-dd");
-            case Enum e: return e.ToString();
-            default: return value.ToString();
-        }
-    }
+    public static object? FormatValue<T>(T value, CultureInfo? culture = null) => value is bool b ? b : ValueText.Format(value);
+
+    public static string? FormatValue<T>(T value, string? format, CultureInfo? culture = null) => ValueText.Format(value, format);
 
     internal static bool ToBool(object? v) => v switch
     {
@@ -251,28 +242,24 @@ public static class BindConverter
     {
         var s = v?.ToString();
         if (string.IsNullOrWhiteSpace(s)) return fallback;
-        return DateTime.TryParse(s, out var d) ? d : fallback;
+        return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : fallback;
     }
 
-    internal static T Convert<T>(object? v, T fallback)
+    /// <summary>What was typed as a <typeparamref name="T"/>: nothing is the default, and what cannot be read changes nothing.</summary>
+    internal static T Convert<T>(object? v, T fallback, string? format = null)
     {
-        object? result;
-        if (typeof(T) == typeof(string)) result = v?.ToString();
-        else if (typeof(T) == typeof(int)) result = ToInt(v, fallback is int i ? i : 0);
-        else if (typeof(T) == typeof(double)) result = ToDouble(v, fallback is double d ? d : 0);
-        else if (typeof(T) == typeof(decimal)) result = ToDecimal(v, fallback is decimal m ? m : 0m);
-        else if (typeof(T) == typeof(long)) result = (long)ToDouble(v, 0);
-        else if (typeof(T) == typeof(float)) result = (float)ToDouble(v, 0);
-        else if (typeof(T) == typeof(bool)) result = ToBool(v);
-        else if (typeof(T) == typeof(DateTime)) result = ToDateTime(v, fallback is DateTime dt ? dt : default);
-        else if (typeof(T).IsEnum) result = Enum.Parse(typeof(T), v?.ToString() ?? "");
-        else result = v;
-        return result is null ? default! : (T)result;
+        if (v is T same) return same;
+        if (typeof(T) == typeof(string)) return (T)(object)(v?.ToString() ?? "");
+        if (IsEmpty(v)) return default!;
+        return ValueText.TryConvert(v, typeof(T), format, out var value) ? (T)value! : fallback;
     }
 
     public static bool TryConvertTo<T>(object? obj, CultureInfo? culture, out T? value)
     {
-        value = Convert<T>(obj, default!);
+        value = default;
+        if (IsEmpty(obj) && ValueText.AllowsNull(typeof(T))) return true;
+        if (!ValueText.TryConvert(obj, typeof(T), null, out var converted)) return false;
+        value = (T?)converted;
         return true;
     }
 }

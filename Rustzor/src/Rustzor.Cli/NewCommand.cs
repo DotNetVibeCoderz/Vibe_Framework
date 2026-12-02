@@ -65,8 +65,12 @@ public static class NewCommand
     {
         if (!force)
         {
-            var (_, list) = await Proc.CaptureAsync("dotnet", "new list rustzor");
-            if (list.Contains("rustzor-empty") && list.Contains("rustzorlib")) return;
+            // Installed templates of another version would make a project of
+            // that version, which mixes badly with packages this tool adds.
+            var (_, installed) = await Proc.CaptureAsync("dotnet", "new uninstall");
+            var at = installed.IndexOf("Rustzor.Templates", StringComparison.Ordinal);
+            var version = at < 0 ? null : System.Text.RegularExpressions.Regex.Match(installed[at..], @"Version:\s*(\S+)").Groups[1].Value;
+            if (version == Cli.Version) return;
         }
         Out.Step($"Installing Rustzor.Templates {Cli.Version}");
         // RUSTZOR_FEED: a folder or feed URL to install from as well, for builds not yet on nuget.org.

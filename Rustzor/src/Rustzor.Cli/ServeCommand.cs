@@ -24,25 +24,8 @@ public static class ServeCommand
         var port = int.TryParse(o.Get("p", "port"), out var p) ? p : 5080;
         var watch = !o.Has("no-watch");
 
-        Out.Step($"Building {Path.GetFileName(project)}");
-        var (ok, log) = await BuildAsync(project);
-        if (!ok)
-        {
-            Console.WriteLine(log);
-            throw new CliException("The build failed; fix the errors above and run rustzor serve again.");
-        }
-        var site = await Project.SiteAsync(project);
-        if (!File.Exists(Path.Combine(site, "index.html")))
-            throw new CliException($"The build produced no site at {site}. Is this a Rustzor app (<Project Sdk=\"Rustzor.Sdk/...\">)?");
-
-        var reload = new Broadcaster();
-        var app = CreateServer(site, port, reload);
-        await app.StartAsync();
-        var url = $"http://localhost:{port}/";
-        Out.Ok($"Serving {Out.Bold(url)}  {Out.Dim(site)}");
-
-        using var watcher = watch ? new Rebuilder(project, reload) : null;
-        if (watch) Out.Step("Watching for changes. Press Ctrl+C to stop.");
+        var (app, url, watcher) = await StartAsync(project, port, watch);
+        using var _ = watcher;
         if (o.Has("open")) Proc.OpenBrowser(url);
 
         var stop = new TaskCompletionSource();
@@ -63,7 +46,32 @@ public static class ServeCommand
         return (code == 0, output.Trim());
     }
 
-    private static WebApplication CreateServer(string site, int port, Broadcaster reload)
+    /// <summary>Builds once, then serves and watches. With <paramref name="debug"/>, the page is debugged.</summary>
+    public static async Task<(WebApplication App, string Url, Rebuilder? Watcher)> StartAsync(string project, int port, bool watch, Func<string, DebugSession>? debug = null)
+    {
+        Out.Step($"Building {Path.GetFileName(project)}");
+        var (ok, log) = await BuildAsync(project);
+        if (!ok)
+        {
+            Console.WriteLine(log);
+            throw new CliException("The build failed; fix the errors above and run rustzor serve again.");
+        }
+        var site = await Project.SiteAsync(project);
+        if (!File.Exists(Path.Combine(site, "index.html")))
+            throw new CliException($"The build produced no site at {site}. Is this a Rustzor app (<Project Sdk=\"Rustzor.Sdk/...\">)?");
+        var reload = new Broadcaster();
+        var session = debug?.Invoke(Path.GetDirectoryName(site.TrimEnd('/', '\\'))!);
+        if (session is not null) session.Pages = reload;
+        var app = CreateServer(site, port, reload, session);
+        await app.StartAsync();
+        var url = $"http://localhost:{port}/";
+        Out.Ok($"Serving {Out.Bold(url)}  {Out.Dim(site)}");
+        var watcher = watch ? new Rebuilder(project, reload) { AfterBuild = session is null ? null : session.Reload } : null;
+        if (watch) Out.Step("Watching for changes. Press Ctrl+C to stop.");
+        return (app, url, watcher);
+    }
+
+    private static WebApplication CreateServer(string site, int port, Broadcaster reload, DebugSession? debug = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = site });
         builder.WebHost.UseUrls($"http://localhost:{port}");
@@ -86,6 +94,15 @@ public static class ServeCommand
         });
 
         app.Map(DevPath + "/livereload.js", (HttpContext c) => Results.Text(script, "text/javascript"));
+        // C# debugging: what the page attaches with, and where it waits while stopped.
+        app.MapGet(DevPath + "/debug/session", () => debug is null ? Results.Text("{\"attached\":false}", "application/json") : Results.Text(debug.SessionJson(), "application/json"));
+        app.MapPost(DevPath + "/debug/stopped", async (HttpContext c) =>
+        {
+            if (debug is null) return Results.Text("run");
+            using var reader = new StreamReader(c.Request.Body);
+            var json = await reader.ReadToEndAsync();
+            return Results.Text(await debug.PageStoppedAsync(json, c.RequestAborted));
+        });
         app.Map(DevPath + "/events", async (HttpContext c) =>
         {
             c.Response.Headers.ContentType = "text/event-stream";
@@ -189,6 +206,9 @@ public sealed class Rebuilder : IDisposable
     private readonly SemaphoreSlim _building = new(1, 1);
     private bool _pending;
 
+    /// <summary>Runs after a good build, before the pages reload: the debugger reads the new PDBs.</summary>
+    public Action? AfterBuild { get; init; }
+
     public Rebuilder(string project, Broadcaster reload)
     {
         _project = project;
@@ -233,6 +253,7 @@ public sealed class Rebuilder : IDisposable
                 var ms = (int)(DateTime.Now - started).TotalMilliseconds;
                 if (ok)
                 {
+                    AfterBuild?.Invoke();
                     var pages = _reload.Send("reload", "{}");
                     Out.Ok($"Rebuilt in {ms} ms{(pages > 0 ? $", reloaded {pages} page{(pages == 1 ? "" : "s")}" : "")}");
                 }

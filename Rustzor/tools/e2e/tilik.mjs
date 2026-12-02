@@ -8,7 +8,7 @@
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { launch } from "./chrome.mjs";
+import { launch, timing } from "./chrome.mjs";
 
 const base = (process.argv[2] ?? "http://localhost:5340").replace(/\/$/, "");
 const glbPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "samples", "Tilik", "wwwroot", "models", "rw63.glb");
@@ -62,7 +62,7 @@ const partCount = await page.evaluate(() => globalThis.__tk.M.parts.length);
 check("the model loads with every part", partCount === meshNodes.length && partCount === 36, `${partCount} parts drawn, ${meshNodes.length} meshes in the file`);
 check("the tree counts the parts", (await page.textContent(".tk-count")).trim() === "36 parts");
 const loadMs = await page.evaluate(() => globalThis.__tk.stats.loadMs);
-check("the GLB loads quickly", loadMs < 3000, `${Math.round(loadMs)} ms from fetch to first frame`);
+check("the GLB loads quickly", timing(loadMs < 3000), `${Math.round(loadMs)} ms from fetch to first frame`);
 
 // 2. picking a known point selects that part, and the tree follows
 const breather = await visiblePoint("Breather");
@@ -282,7 +282,7 @@ const ft = await page.evaluate(() => {
   return { n: f.length, median: q(f, 0.5), p95: q(f, 0.95), interval: q(iv, 0.5), interval95: q(iv, 0.95) };
 });
 console.log(`      frame interval while orbiting: ${ft.interval.toFixed(1)} ms median, ${ft.interval95.toFixed(1)} ms p95 (${(1000 / ft.interval).toFixed(0)} fps)`);
-check("orbiting stays inside a 60 fps frame", ft.median < 16.7, `${ft.n} frames, draw ${ft.median.toFixed(1)} ms median, ${ft.p95.toFixed(1)} ms p95`);
+check("orbiting stays inside a 60 fps frame", timing(ft.median < 16.7), `${ft.n} frames, draw ${ft.median.toFixed(1)} ms median, ${ft.p95.toFixed(1)} ms p95`);
 
 check("no console errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();

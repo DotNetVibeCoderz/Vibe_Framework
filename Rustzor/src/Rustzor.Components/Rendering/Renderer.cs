@@ -28,6 +28,14 @@ internal sealed class Renderer
 
     public static Renderer Current { get; private set; } = null!;
 
+    /// <summary>The renderer, if an app has started one.</summary>
+    internal static Renderer? CurrentOrNull => Current;
+
+    /// <summary>The components on the page, for <see cref="HotReload"/>.</summary>
+    internal IEnumerable<ComponentState> LiveComponents => _components.Values.Where(s => !s.Disposed);
+
+    private readonly Dictionary<Type, int> _rootCounts = new();
+
     private readonly ServiceProvider _services;
     private readonly Dictionary<int, ComponentState> _components = new();
     private readonly Dictionary<int, EventCallback> _handlers = new();
@@ -40,6 +48,8 @@ internal sealed class Renderer
     private int _nextHandlerId = 1;
     private int _depth;
     private bool _rendering;
+    private int _supplies;
+    private List<ComponentState>? _followers;
 
     public Renderer(ServiceProvider services)
     {
@@ -114,13 +124,14 @@ internal sealed class Renderer
         }
         catch (Exception e)
         {
-            Callbacks.UnhandledException?.Invoke(e);
-            if (Callbacks.UnhandledException is null) Js.Log(2, "Render failed in " + state.Component.GetType().Name + ": " + Callbacks.Describe(e));
+            HandleException(state, e, "Render failed in " + state.Component.GetType().Name);
             return;
         }
         var newTree = builder.Roots;
-        DiffChildren(state, state.ParentDomId, state.Tree, newTree, state.MarkerId);
+        var oldTree = state.Tree;
         state.Tree = newTree;
+        DiffChildren(state, state.ParentDomId, oldTree, newTree, state.MarkerId);
+        if (state.CascadeAt > 0) Cascade(state);
         if (!_renderedThisBatch.Contains(state)) _renderedThisBatch.Add(state);
     }
 
@@ -134,17 +145,23 @@ internal sealed class Renderer
             if (state.Disposed || state.Component is not IHandleAfterRender after) continue;
             try
             {
-                var task = after.OnAfterRenderAsync();
-                if (!task.IsCompleted) Observe(task);
+                Watch(after.OnAfterRenderAsync(), state);
             }
             catch (Exception e)
             {
-                Report(e);
+                HandleException(state, e);
             }
         }
     }
 
-    private static async void Observe(Task task)
+    /// <summary>Follows a component's task, whose exception is the component's.</summary>
+    private void Watch(Task task, ComponentState? state, object? receiver = null)
+    {
+        if (!task.IsCompleted) Observe(task, state, receiver);
+        else if (task.IsFaulted && task.Exception is not null) HandleException(state ?? StateOf(receiver), task.Exception.InnerException ?? task.Exception);
+    }
+
+    private async void Observe(Task task, ComponentState? state, object? receiver)
     {
         try
         {
@@ -152,14 +169,41 @@ internal sealed class Renderer
         }
         catch (Exception e)
         {
-            Report(e);
+            HandleException(state ?? StateOf(receiver), e);
         }
     }
 
-    private static void Report(Exception e)
+    public void HandleException(int componentId, Exception e) => HandleException(_components.GetValueOrDefault(componentId), e);
+
+    /// <summary>
+    /// Offers an exception to the error boundaries around the component it came
+    /// from, innermost first; one that is already showing an error passes it on.
+    /// </summary>
+    private void HandleException(ComponentState? source, Exception e, string what = "Unhandled exception in a component")
     {
+        for (var s = source; s is not null; s = s.Parent)
+        {
+            if (s.Disposed || s.Component is not Web.ErrorBoundaryBase boundary) continue;
+            try
+            {
+                if (boundary.TryHandle(e)) return;
+            }
+            catch (Exception fromBoundary)
+            {
+                e = fromBoundary;
+            }
+        }
         if (Callbacks.UnhandledException is not null) Callbacks.UnhandledException(e);
-        else Js.Log(2, "Unhandled exception in a component: " + Callbacks.Describe(e));
+        else Js.Log(2, what + ": " + Callbacks.Describe(e));
+    }
+
+    /// <summary>Only looked for when something went wrong, so not kept.</summary>
+    private ComponentState? StateOf(object? component)
+    {
+        if (component is null) return null;
+        foreach (var s in _components.Values)
+            if (ReferenceEquals(s.Component, component)) return s;
+        return null;
     }
 
     // ── events ───────────────────────────────────────────────────────────
@@ -172,13 +216,11 @@ internal sealed class Renderer
         _depth++;
         try
         {
-            var task = callback.InvokeAsync(args);
-            if (!task.IsCompleted) Observe(task);
-            else if (task.IsFaulted && task.Exception is not null) Report(task.Exception);
+            Watch(callback.InvokeAsync(args), null, callback.Receiver);
         }
         catch (Exception e)
         {
-            Report(e);
+            HandleException(StateOf(callback.Receiver), e);
         }
         finally
         {
@@ -193,15 +235,19 @@ internal sealed class Renderer
     {
         var instance = Activator.CreateInstance(type) as IComponent
             ?? throw new InvalidOperationException(type.FullName + " is not a component.");
+        _services.InjectProperties(instance);
+        var counts = parent is null ? _rootCounts : parent.ChildCounts ??= new Dictionary<Type, int>();
+        var n = counts.GetValueOrDefault(type);
+        counts[type] = n + 1;
         var state = new ComponentState(_nextComponentId++, instance, parent)
         {
             ParentDomId = parentDomId,
             MarkerId = _nextDomId++,
+            HotKey = (parent?.HotKey ?? "") + "/" + type.FullName + "#" + n,
         };
         Op(OpCreateMarker, state.MarkerId);
         Op(OpInsert, parentDomId, state.MarkerId, beforeId);
         _components[state.Id] = state;
-        _services.InjectProperties(instance);
         instance.Attach(new RenderHandle(this, state.Id));
         if (node is not null)
         {
@@ -215,35 +261,92 @@ internal sealed class Renderer
     private void SupplyParameters(ComponentState state, List<ParameterValue> parameters)
     {
         state.LastParameters = parameters;
+        state.SuppliedAt = ++_supplies;
         try
         {
-            var task = state.Component.SetParametersAsync(WithCascading(state, parameters));
-            if (!task.IsCompleted) Observe(task);
-            else if (task.IsFaulted && task.Exception is not null) Report(task.Exception);
+            var supplier = state.Component as ICascadingValueComponent;
+            var before = supplier?.CurrentValue;
+            Watch(state.Component.SetParametersAsync(WithCascading(state, parameters)), state);
+            // After a rebuild under `rustzor serve`: what it had before, once it
+            // has initialised, so that what the user did wins.
+            if (!state.HotChecked)
+            {
+                state.HotChecked = true;
+                if (HotReload.Apply(state) && state.Component is ComponentBase changed) changed.HotRender();
+            }
+            // A descendant that was not given new parameters on the way is told
+            // once this has rendered.
+            if (supplier is not null && state.Subscribers.Count > 0 && (!IsImmutable(before) || !Equals(before, supplier.CurrentValue)))
+                state.CascadeAt = state.SuppliedAt;
         }
         catch (Exception e)
         {
-            Report(e);
+            HandleException(state, e);
         }
     }
 
-    /// <summary>Adds the values that ancestors' <c>CascadingValue</c>s supply.</summary>
-    private static ParameterView WithCascading(ComponentState state, List<ParameterValue> parameters)
+    /// <summary>Adds the values that come from elsewhere: ancestors' <c>CascadingValue</c>s, the app's, the address.</summary>
+    private ParameterView WithCascading(ComponentState state, List<ParameterValue> parameters)
     {
         var descriptor = ComponentDescriptor.For(state.Component.GetType());
-        if (descriptor.Cascading.Count == 0) return new ParameterView(parameters);
+        if (descriptor.Cascading.Count == 0 && descriptor.Query.Count == 0) return new ParameterView(parameters);
         var all = new List<ParameterValue>(parameters);
         foreach (var (property, name) in descriptor.Cascading)
         {
-            for (var a = state.Parent; a is not null; a = a.Parent)
+            var found = false;
+            for (var a = state.Parent; a is not null && !found; a = a.Parent)
             {
                 if (a.Component is not ICascadingValueComponent supplier) continue;
                 if (!supplier.CanSupply(property.PropertyType, name)) continue;
                 all.Add(new ParameterValue(property.Name, supplier.CurrentValue, cascading: true));
-                break;
+                if (!supplier.IsFixed && !a.Subscribers.Contains(state)) a.Subscribers.Add(state);
+                found = true;
             }
+            if (!found && _services.TryGetCascadingValue(property.PropertyType, name, out var value))
+                all.Add(new ParameterValue(property.Name, value, cascading: true));
+        }
+        if (descriptor.Query.Count > 0)
+        {
+            FollowAddress(state);
+            var query = QueryString.Parse(NavigationManager.Instance.Uri);
+            foreach (var (property, name) in descriptor.Query)
+                all.Add(new ParameterValue(property.Name, QueryString.Value(query, name, property.PropertyType), cascading: true));
         }
         return new ParameterView(all);
+    }
+
+    private void Cascade(ComponentState supplier)
+    {
+        var since = supplier.CascadeAt;
+        supplier.CascadeAt = 0;
+        supplier.Subscribers.RemoveAll(s => s.Disposed);
+        foreach (var s in supplier.Subscribers.ToArray())
+            if (!s.Disposed && s.SuppliedAt < since) SupplyParameters(s, s.LastParameters!);
+    }
+
+    /// <summary>Gives a component its <c>[SupplyParameterFromQuery]</c> values again when the address changes.</summary>
+    private void FollowAddress(ComponentState state)
+    {
+        if (_followers is null)
+        {
+            _followers = new List<ComponentState>();
+            NavigationManager.Instance.LocationChanged += (_, _) =>
+            {
+                _followers.RemoveAll(s => s.Disposed);
+                _depth++;
+                try
+                {
+                    foreach (var s in _followers.ToArray())
+                        if (!s.Disposed) SupplyParameters(s, s.LastParameters!);
+                }
+                finally
+                {
+                    _depth--;
+                }
+                if (_depth == 0) ProcessQueue();
+            };
+        }
+        if (!_followers.Contains(state)) _followers.Add(state);
     }
 
     private void Dispose(ComponentState state)
@@ -254,15 +357,12 @@ internal sealed class Renderer
         _components.Remove(state.Id);
         try
         {
-            if (state.Component is IAsyncDisposable ad)
-            {
-                var vt = ad.DisposeAsync();
-            }
+            if (state.Component is IAsyncDisposable ad) Watch(ad.DisposeAsync().AsTask(), state.Parent);
             else if (state.Component is IDisposable d) d.Dispose();
         }
         catch (Exception e)
         {
-            Report(e);
+            HandleException(state.Parent, e);
         }
     }
 
@@ -409,8 +509,20 @@ internal sealed class Renderer
                 foreach (var c in r.Children) Create(owner, c, parentDomId, r.DomId);
                 break;
             case VComponent vc:
-                var state = Instantiate(vc.Type, owner, parentDomId, beforeId, vc);
-                SupplyParameters(state, vc.Parameters);
+                try
+                {
+                    Instantiate(vc.Type, owner, parentDomId, beforeId, vc);
+                }
+                catch (Exception e)
+                {
+                    // Nothing of it is there but its place, which the next render needs.
+                    vc.DomId = _nextDomId++;
+                    Op(OpCreateMarker, vc.DomId);
+                    Op(OpInsert, parentDomId, vc.DomId, beforeId);
+                    HandleException(owner, e, "Could not create " + vc.Type.Name);
+                    break;
+                }
+                SupplyParameters(vc.State!, vc.Parameters);
                 break;
         }
     }
@@ -444,7 +556,8 @@ internal sealed class Renderer
                 DiffChildren(owner, parentDomId, ((VRegion)oldNode).Children, r.Children, r.DomId);
                 break;
             case VComponent c:
-                var state = ((VComponent)oldNode).State!;
+                var state = ((VComponent)oldNode).State;
+                if (state is null) break;
                 c.State = state;
                 if (ParametersChanged(state.LastParameters, c.Parameters)) SupplyParameters(state, c.Parameters);
                 break;
@@ -696,4 +809,5 @@ internal interface ICascadingValueComponent
 {
     bool CanSupply(Type type, string? name);
     object? CurrentValue { get; }
+    bool IsFixed { get; }
 }

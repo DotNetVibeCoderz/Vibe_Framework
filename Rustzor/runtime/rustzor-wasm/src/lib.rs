@@ -27,6 +27,7 @@
 
 mod aot;
 mod bridge;
+mod debug;
 mod host;
 
 use std::cell::RefCell;
@@ -283,6 +284,19 @@ pub unsafe extern "C" fn rz_invoke(ptr: *const u8, len: usize) -> i32 {
     .unwrap_or_else(|| fail(ERR_NOT_INITIALISED, "rz_init has not been called"))
 }
 
+/// A timer the runtime armed through `host_arm_timer` has come due.
+#[unsafe(no_mangle)]
+pub extern "C" fn rz_timer(ticket: u32) -> i32 {
+    with_state(|state| match rustclr_bcl::timers::fire(&mut state.interp, ticket) {
+        Ok(()) => OK_NULL,
+        Err(e) => {
+            let message = describe(&state.interp, &e);
+            fail(ERR_RUNTIME, &message)
+        }
+    })
+    .unwrap_or_else(|| fail(ERR_NOT_INITIALISED, "rz_init has not been called"))
+}
+
 /// Forces a full collection. The page calls this when idle.
 #[unsafe(no_mangle)]
 pub extern "C" fn rz_collect() {
@@ -321,10 +335,54 @@ pub extern "C" fn rz_stats() -> i32 {
     .unwrap_or_else(|| fail(ERR_NOT_INITIALISED, "rz_init has not been called"))
 }
 
-/// Installs an AOT manifest: which methods the compiled module provides.
-///
-/// The manifest is lines of `Assembly|0x06000012|index|shape`; see
-/// [`aot::install`].
+/// The layout of values this build of the runtime has, for the AOT compiler,
+/// left as the result. See [`aot::layout`].
+#[unsafe(no_mangle)]
+pub extern "C" fn rz_aot_layout() -> i32 {
+    match aot::layout() {
+        Some(layout) => {
+            set_result(layout.as_bytes());
+            OK
+        }
+        None => fail(ERR_ARGUMENT, "the layout of Value could not be measured"),
+    }
+}
+
+/// Says where in the function table the AOT module's entry points start.
+#[unsafe(no_mangle)]
+pub extern "C" fn rz_aot_table(base: usize) {
+    aot::set_table(base);
+}
+
+/// Attaches the C# debugger (`rustzor serve` with an editor attached), before
+/// `Main`. The text is `entry` or `run` on the first line, then the breakpoints,
+/// `assembly token offset` per line. Returns how many breakpoints were set.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rz_debug_attach(ptr: *const u8, len: usize) -> i32 {
+    let Some(text) = (unsafe { text(ptr, len) }) else {
+        return fail(ERR_ARGUMENT, "not UTF-8");
+    };
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let (entry, rest) = (first.trim() == "entry", rest.to_owned());
+    with_state(|state| debug::attach(&mut state.interp, entry, &rest) as i32)
+        .unwrap_or_else(|| fail(ERR_NOT_INITIALISED, "rz_init has not been called"))
+}
+
+/// Replaces the breakpoints while the program runs (between two calls into it).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rz_debug_breakpoints(ptr: *const u8, len: usize) -> i32 {
+    let Some(text) = (unsafe { text(ptr, len) }) else {
+        return fail(ERR_ARGUMENT, "not UTF-8");
+    };
+    let text = text.to_owned();
+    with_state(|state| debug::set_breakpoints(&mut state.interp, &text) as i32)
+        .unwrap_or_else(|| fail(ERR_NOT_INITIALISED, "rz_init has not been called"))
+}
+
+/// Installs an AOT manifest: which methods the compiled module provides. The
+/// result is `{"methods":…,"data":…,"statics":…,"stack":…,"stackEnd":…}`, the
+/// areas to start the module with; 0 methods means it cannot be used with this
+/// runtime. See [`aot::install`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rz_aot_install(ptr: *const u8, len: usize) -> i32 {
     let Some(manifest) = (unsafe { text(ptr, len) }) else {
@@ -332,7 +390,16 @@ pub unsafe extern "C" fn rz_aot_install(ptr: *const u8, len: usize) -> i32 {
     };
     let manifest = manifest.to_owned();
     with_state(|state| match aot::install(&mut state.interp, &manifest) {
-        Ok(count) => count as i32,
+        Ok(a) => {
+            set_result(
+                format!(
+                    "{{\"methods\":{},\"data\":{},\"statics\":{},\"stack\":{},\"stackEnd\":{}}}",
+                    a.methods, a.data, a.statics, a.stack, a.stack_end
+                )
+                .as_bytes(),
+            );
+            a.methods as i32
+        }
         Err(e) => fail(ERR_ARGUMENT, &e),
     })
     .unwrap_or_else(|| fail(ERR_NOT_INITIALISED, "rz_init has not been called"))

@@ -1,0 +1,8 @@
+{
+  "name": "Rustzor: debug in the browser",
+  "type": "rustzor",
+  "request": "launch",
+  "project": "${workspaceFolder}",
+  "port": 5080,
+  "openBrowser": true
+}

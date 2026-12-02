@@ -245,7 +245,10 @@ namespace Microsoft.AspNetCore.Components.Web
                     return new ChangeEventArgs
                     {
                         // rustzor.js sends a checkbox's `checked` as the value.
-                        Value = e["value"].IsBool ? e["value"].AsBool() : (object?)e["value"].AsStringOrNull(),
+                        // and the chosen options of a select that takes several as an array.
+                        Value = e["value"].IsBool ? e["value"].AsBool()
+                            : e["value"].IsArray ? e["value"].Items.Select(i => i.AsString()).ToArray()
+                            : (object?)e["value"].AsStringOrNull(),
                     };
                 case "keydown":
                 case "keyup":

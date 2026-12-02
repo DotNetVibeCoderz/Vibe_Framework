@@ -54,7 +54,7 @@ await Scheduler.Delay(250);
 
 ## JSON
 
-`System.Text.Json` is not shipped (it is large, and the interop wire is JSON already). `Rustzor.Interop` has a small, fast replacement:
+`System.Text.Json` works: `JsonSerializer`, `JsonDocument`, `JsonNode`, converters and attributes, by reflection (no source generation). It is an extra assembly, which an app gets only when it uses it. `Rustzor.Interop` has a smaller alternative, which every app has already:
 
 ```csharp
 string text = Json.Serialize(order);                       // camelCase property names
@@ -68,6 +68,10 @@ var first = v["items"][0]["name"].AsString();
 var w = new JsonWriter();
 w.BeginObject().Prop("id", 7).Prop("name", "Kopi").EndObject();
 ```
+
+## `IJSRuntime`
+
+Blazor's `IJSRuntime` is there for code that has it: `InvokeAsync<T>("localStorage.getItem", "key")` and `InvokeVoidAsync`, with `ElementReference`s as arguments. JavaScript modules (`IJSObjectReference`) and calls from JavaScript into .NET (`DotNetObjectReference`, `[JSInvokable]`) are not: use `JsObject` and `Callbacks`.
 
 ## Writing a library
 

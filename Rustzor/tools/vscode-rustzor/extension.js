@@ -195,8 +195,37 @@ function updateStatus(serving) {
   statusItem.tooltip = serving ? "Stop the Rustzor development server" : "Build, serve and reload on save";
 }
 
+/**
+ * C# debugging: `rustzor dap` is the debug adapter. It builds and serves the
+ * app, and the runtime in the page stops at the breakpoints set here.
+ */
+const debugAdapter = {
+  createDebugAdapterDescriptor() {
+    return new vscode.DebugAdapterExecutable(cli(), ["dap"]);
+  },
+};
+
+const debugConfigurations = {
+  async resolveDebugConfiguration(folder, config) {
+    // F5 with no launch.json: debug the app the open file belongs to.
+    if (!config.type && !config.request && !config.name) {
+      Object.assign(config, { type: "rustzor", request: "launch", name: "Rustzor: debug in the browser" });
+    }
+    if (!config.project) config.project = await pickProject();
+    if (!config.project) return undefined;
+    const settings = vscode.workspace.getConfiguration("rustzor");
+    config.port ??= settings.get("port");
+    config.openBrowser ??= settings.get("openBrowser");
+    return config;
+  },
+};
+
 async function activate(context) {
   const reg = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+  context.subscriptions.push(
+    vscode.debug.registerDebugAdapterDescriptorFactory("rustzor", debugAdapter),
+    vscode.debug.registerDebugConfigurationProvider("rustzor", debugConfigurations)
+  );
   reg("rustzor.newProject", newProject);
   reg("rustzor.serve", serve);
   reg("rustzor.stop", stop);
@@ -226,7 +255,7 @@ async function activate(context) {
   }
 
   // What other extensions (and the tests) get from vscode.extensions.getExtension(...).exports.
-  return { isRustzorApp, packages: PACKAGES };
+  return { isRustzorApp, packages: PACKAGES, debugAdapter, debugConfigurations };
 }
 
 function deactivate() {

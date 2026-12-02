@@ -74,19 +74,47 @@ public sealed class ServiceCollection
     public ServiceCollection AddTransient<TService>(Func<ServiceProvider, TService> factory) where TService : class =>
         Add(new ServiceDescriptor(typeof(TService), null, null, sp => factory(sp), ServiceLifetime.Transient));
 
+    internal readonly List<(Type Type, string? Name, Func<ServiceProvider, object?> Value)> Cascading = new();
+
+    /// <summary>Gives every component a <c>[CascadingParameter]</c> of this type, unless a <c>CascadingValue</c> is nearer.</summary>
+    public ServiceCollection AddCascadingValue<TValue>(Func<ServiceProvider, TValue> value) => AddCascadingValue(null!, value);
+
+    public ServiceCollection AddCascadingValue<TValue>(string name, Func<ServiceProvider, TValue> value)
+    {
+        Cascading.Add((typeof(TValue), name, sp => value(sp)));
+        return this;
+    }
+
     public int Count => Descriptors.Count;
 }
 
 /// <summary>Resolves services, by constructor and by <c>[Inject]</c> property.</summary>
-public sealed class ServiceProvider
+public sealed class ServiceProvider : IServiceProvider
 {
     private readonly Dictionary<Type, ServiceDescriptor> _byType = new();
+    private readonly List<(Type Type, string? Name, Func<ServiceProvider, object?> Value)> _cascading;
+    private readonly Dictionary<int, object?> _cascaded = new();
+
+    internal bool TryGetCascadingValue(Type type, string? name, out object? value)
+    {
+        value = null;
+        for (var i = _cascading.Count - 1; i >= 0; i--)
+        {
+            var c = _cascading[i];
+            if (!type.IsAssignableFrom(c.Type) || !string.Equals(name, c.Name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!_cascaded.TryGetValue(i, out value)) _cascaded[i] = value = c.Value(this);
+            return true;
+        }
+        return false;
+    }
 
     internal ServiceProvider(ServiceCollection services)
     {
         // Last registration wins, as in Microsoft.Extensions.DependencyInjection.
         foreach (var d in services.Descriptors) _byType[d.ServiceType] = d;
         _byType[typeof(ServiceProvider)] = new ServiceDescriptor(typeof(ServiceProvider), null, this, null, ServiceLifetime.Singleton);
+        _byType[typeof(IServiceProvider)] = _byType[typeof(ServiceProvider)];
+        _cascading = services.Cascading;
     }
 
     public object? GetService(Type serviceType)
@@ -94,9 +122,18 @@ public sealed class ServiceProvider
         if (!_byType.TryGetValue(serviceType, out var d)) return null;
         if (d.Instance is not null) return d.Instance;
         var created = d.Factory is not null ? d.Factory(this) : Create(d.ImplementationType!);
-        if (d.Lifetime != ServiceLifetime.Transient) d.Instance = created;
+        if (d.Lifetime != ServiceLifetime.Transient)
+        {
+            d.Instance = created;
+            if (created is not null) HotReload.ApplyService(created);
+        }
         return created;
     }
+
+    /// <summary>The singletons and scoped services made so far, for <see cref="HotReload"/>.</summary>
+    internal IEnumerable<object> CreatedInstances() =>
+        _byType.Values.Where(d => d.Lifetime != ServiceLifetime.Transient && d.Instance is not null && d.Instance != this)
+            .Select(d => d.Instance!).Distinct();
 
     public T? GetService<T>() where T : class => GetService(typeof(T)) as T;
 

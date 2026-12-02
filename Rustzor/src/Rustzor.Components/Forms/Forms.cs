@@ -1,86 +1,8 @@
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
 using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Microsoft.AspNetCore.Components.Forms;
-
-/// <summary>
-/// The state of a form: its model, which fields were edited, and validation
-/// messages.
-/// </summary>
-/// <remarks>
-/// Blazor identifies a field by a lambda expression tree
-/// (<c>ValueExpression</c>). Expression trees need System.Linq.Expressions,
-/// which the browser runtime does not carry, so Rustzor names a field by a
-/// string: <c>&lt;InputText @bind-Value="m.Name" Field="Name" /&gt;</c>.
-/// Validation is a function the app supplies, not data annotations.
-/// </remarks>
-public sealed class EditContext
-{
-    private readonly Dictionary<string, List<string>> _messages = new();
-    private readonly HashSet<string> _modified = new();
-    private readonly List<Func<EditContext, IEnumerable<KeyValuePair<string, string>>>> _validators = new();
-
-    public EditContext(object model) => Model = model;
-
-    public object Model { get; }
-
-    public event EventHandler? OnValidationStateChanged;
-    public event EventHandler<string>? OnFieldChanged;
-
-    /// <summary>Adds a validator: returns (field, message) pairs for every problem.</summary>
-    public EditContext AddValidator(Func<EditContext, IEnumerable<KeyValuePair<string, string>>> validator)
-    {
-        _validators.Add(validator);
-        return this;
-    }
-
-    public void NotifyFieldChanged(string field)
-    {
-        _modified.Add(field);
-        OnFieldChanged?.Invoke(this, field);
-    }
-
-    public bool IsModified() => _modified.Count > 0;
-
-    public bool IsModified(string field) => _modified.Contains(field);
-
-    public void MarkAsUnmodified() => _modified.Clear();
-
-    public bool Validate()
-    {
-        _messages.Clear();
-        foreach (var v in _validators)
-        {
-            foreach (var kv in v(this)) AddMessage(kv.Key, kv.Value);
-        }
-        OnValidationStateChanged?.Invoke(this, EventArgs.Empty);
-        return _messages.Count == 0;
-    }
-
-    public void AddMessage(string field, string message)
-    {
-        if (!_messages.TryGetValue(field, out var list)) _messages[field] = list = new List<string>();
-        list.Add(message);
-    }
-
-    public void ClearMessages() => _messages.Clear();
-
-    public IEnumerable<string> GetValidationMessages()
-    {
-        foreach (var list in _messages.Values)
-            foreach (var m in list) yield return m;
-    }
-
-    public IEnumerable<string> GetValidationMessages(string field) =>
-        _messages.TryGetValue(field, out var list) ? list : Enumerable.Empty<string>();
-
-    public string FieldCssClass(string field)
-    {
-        var invalid = _messages.ContainsKey(field);
-        var modified = _modified.Contains(field);
-        return (modified ? "modified " : "") + (invalid ? "invalid" : "valid");
-    }
-}
 
 /// <summary>A form bound to a model. Submitting runs validation and the matching callback.</summary>
 public class EditForm : ComponentBase
@@ -93,12 +15,18 @@ public class EditForm : ComponentBase
     [Parameter] public EventCallback<EditContext> OnSubmit { get; set; }
     [Parameter] public EventCallback<EditContext> OnValidSubmit { get; set; }
     [Parameter] public EventCallback<EditContext> OnInvalidSubmit { get; set; }
+
+    /// <summary>Server-side form names and enhanced posts have no meaning here; accepted so Blazor markup compiles.</summary>
+    [Parameter] public string? FormName { get; set; }
+    [Parameter] public bool Enhance { get; set; }
+
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     protected override void OnParametersSet()
     {
+        if (EditContext is null && Model is null) throw new InvalidOperationException("EditForm requires either an EditContext parameter, or a Model parameter, but not both.");
         if (EditContext is not null) _context = EditContext;
-        else if (Model is not null && (_context is null || _context.Model != Model)) _context = new EditContext(Model);
+        else if (_context is null || !ReferenceEquals(_context.Model, Model)) _context = new EditContext(Model!);
     }
 
     private async Task HandleSubmit()
@@ -119,28 +47,78 @@ public class EditForm : ComponentBase
         if (AdditionalAttributes is not null) builder.AddMultipleAttributes(1, AdditionalAttributes!);
         builder.AddAttribute(2, "onsubmit", EventCallback.Factory.Create(this, HandleSubmit));
         builder.AddEventPreventDefaultAttribute(3, "onsubmit", true);
+        // A key, so another form's fields do not inherit this one's.
         builder.OpenComponent<CascadingValue<EditContext>>(4);
         builder.AddComponentParameter(5, "Value", _context);
-        builder.AddComponentParameter(6, "IsFixed", false);
+        builder.AddComponentParameter(6, "IsFixed", true);
         builder.AddComponentParameter(7, "ChildContent", (RenderFragment)(b => b.AddContent(8, ChildContent, _context!)));
+        builder.SetKey(_context);
         builder.CloseComponent();
         builder.CloseElement();
     }
 }
 
 /// <summary>The base of every input: a value, a ValueChanged callback, and the form it belongs to.</summary>
-public abstract class InputBase<TValue> : ComponentBase
+public abstract class InputBase<TValue> : ComponentBase, IDisposable
 {
-    [CascadingParameter] protected EditContext? CascadedEditContext { get; set; }
+    private EditContext? _context;
+    private ValidationMessageStore? _parsingMessages;
+    private Expression<Func<TValue>>? _expression;
+    private string? _field;
+    private string? _unparsed;
+    private bool _parsingFailed;
+
+    [CascadingParameter] private EditContext? CascadedEditContext { get; set; }
 
     [Parameter] public TValue? Value { get; set; }
     [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
 
-    /// <summary>The field name, for validation messages and CSS state.</summary>
+    /// <summary>What <c>@bind-Value="model.Name"</c> passes besides the value: which field it is.</summary>
+    [Parameter] public Expression<Func<TValue>>? ValueExpression { get; set; }
+
+    /// <summary>The field's name, when there is no <c>@bind-Value</c> to take it from.</summary>
     [Parameter] public string? Field { get; set; }
 
+    /// <summary>What the field is called in messages.</summary>
     [Parameter] public string? DisplayName { get; set; }
+
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>The rendered element, once there is one.</summary>
+    public ElementReference? Element { get; protected set; }
+
+    protected EditContext EditContext => _context!;
+    protected FieldIdentifier FieldIdentifier { get; private set; }
+
+    private bool HasField => _context is not null && FieldIdentifier.Model is not null;
+
+    protected string NameForMessages => DisplayName ?? (FieldIdentifier.Model is null ? "value" : FieldIdentifier.FieldName);
+
+    protected override void OnInitialized()
+    {
+        _context = CascadedEditContext;
+        if (_context is not null) _context.OnValidationStateChanged += OnValidationStateChanged;
+        base.OnInitialized();
+    }
+
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        parameters.SetParameterProperties(this);
+        if (Field is not null)
+        {
+            var context = _context ?? CascadedEditContext;
+            if (context is not null && Field != _field) FieldIdentifier = context.Field(Field);
+            _field = Field;
+        }
+        else if (ValueExpression is not null && !ReferenceEquals(ValueExpression, _expression))
+        {
+            _expression = ValueExpression;
+            FieldIdentifier = FieldIdentifier.Create(ValueExpression);
+        }
+        return base.SetParametersAsync(ParameterView.Empty);
+    }
+
+    private void OnValidationStateChanged(object? sender, ValidationStateChangedEventArgs e) => StateHasChanged();
 
     protected string CssClass
     {
@@ -148,27 +126,77 @@ public abstract class InputBase<TValue> : ComponentBase
         {
             string? cls = null;
             if (AdditionalAttributes is not null && AdditionalAttributes.TryGetValue("class", out var c)) cls = c?.ToString();
-            if (CascadedEditContext is null || Field is null) return cls ?? "";
-            var state = CascadedEditContext.FieldCssClass(Field);
+            if (!HasField) return cls ?? "";
+            var state = _context!.FieldCssClass(FieldIdentifier);
             return string.IsNullOrEmpty(cls) ? state : cls + " " + state;
         }
     }
 
-    protected string? CurrentValueAsString
+    protected TValue? CurrentValue
     {
-        get => FormatValueAsString(Value);
+        get => Value;
         set
         {
-            if (!TryParseValueFromString(value, out var parsed)) return;
-            Value = parsed;
-            _ = ValueChanged.InvokeAsync(parsed);
-            if (CascadedEditContext is not null && Field is not null) CascadedEditContext.NotifyFieldChanged(Field);
+            if (EqualityComparer<TValue>.Default.Equals(value, Value)) return;
+            _parsingFailed = false;
+            Value = value;
+            _ = ValueChanged.InvokeAsync(value);
+            if (HasField) _context!.NotifyFieldChanged(FieldIdentifier);
         }
     }
 
-    protected virtual string? FormatValueAsString(TValue? value) => value?.ToString();
+    /// <summary>The value as the element shows it. Setting it parses, and a text that cannot be parsed is a validation message.</summary>
+    protected string? CurrentValueAsString
+    {
+        get => _parsingFailed ? _unparsed : FormatValueAsString(Value);
+        set
+        {
+            _unparsed = value;
+            _parsingMessages?.Clear();
+            string? message = null;
+            bool failed;
+            if (string.IsNullOrEmpty(value) && ValueText.AllowsNull(typeof(TValue)) && typeof(TValue) != typeof(string))
+            {
+                failed = false;
+                CurrentValue = default;
+            }
+            else if (TryParseValueFromString(value, out var parsed, out message))
+            {
+                failed = false;
+                CurrentValue = parsed;
+            }
+            else
+            {
+                failed = true;
+                if (HasField)
+                {
+                    _parsingMessages ??= new ValidationMessageStore(_context!);
+                    _parsingMessages.Add(FieldIdentifier, message ?? "The value is not valid.");
+                    _context!.NotifyFieldChanged(FieldIdentifier);
+                }
+            }
+            if ((failed || _parsingFailed) && _context is not null) _context.NotifyValidationStateChanged();
+            _parsingFailed = failed;
+        }
+    }
 
-    protected abstract bool TryParseValueFromString(string? value, out TValue result);
+    protected virtual string? FormatValueAsString(TValue? value) => ValueText.Format(value);
+
+    protected abstract bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage);
+
+    /// <summary>Parses as the value's own type, with <paramref name="message"/> (<c>{0}</c> is the field) when it is not one.</summary>
+    private protected bool TryParse(string? value, string? format, string message, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage)
+    {
+        if (ValueText.TryParse(value ?? "", typeof(TValue), format, out var parsed))
+        {
+            result = (TValue)parsed!;
+            validationErrorMessage = null;
+            return true;
+        }
+        result = default;
+        validationErrorMessage = string.Format(message, NameForMessages);
+        return false;
+    }
 
     protected void AddCommonAttributes(RenderTreeBuilder builder, int sequence)
     {
@@ -179,19 +207,35 @@ public abstract class InputBase<TValue> : ComponentBase
         }
         var css = CssClass;
         if (css.Length > 0) builder.AddAttribute(sequence + 1, "class", css);
+        if (HasField && _context!.GetValidationMessages(FieldIdentifier).Any()) builder.AddAttribute(sequence + 2, "aria-invalid", "true");
     }
+
+    private protected void Capture(RenderTreeBuilder builder, int sequence) => builder.AddElementReferenceCapture(sequence, e => Element = e);
 
     protected EventCallback<ChangeEventArgs> ChangeHandler() =>
         EventCallback.Factory.Create<ChangeEventArgs>(this, e => CurrentValueAsString = e.Value?.ToString());
+
+    protected virtual void Dispose(bool disposing)
+    {
+    }
+
+    void IDisposable.Dispose()
+    {
+        if (_context is not null) _context.OnValidationStateChanged -= OnValidationStateChanged;
+        _parsingMessages?.Clear();
+        Dispose(true);
+    }
 }
 
 public class InputText : InputBase<string?>
 {
+    /// <summary>Takes each keystroke rather than waiting for the field to be left.</summary>
     [Parameter] public bool Immediate { get; set; }
 
-    protected override bool TryParseValueFromString(string? value, out string? result)
+    protected override bool TryParseValueFromString(string? value, out string? result, [NotNullWhen(false)] out string? validationErrorMessage)
     {
         result = value;
+        validationErrorMessage = null;
         return true;
     }
 
@@ -199,17 +243,19 @@ public class InputText : InputBase<string?>
     {
         builder.OpenElement(0, "input");
         AddCommonAttributes(builder, 1);
-        builder.AddAttribute(3, "value", CurrentValueAsString);
-        builder.AddAttribute(4, Immediate ? "oninput" : "onchange", ChangeHandler());
+        builder.AddAttribute(4, "value", CurrentValueAsString);
+        builder.AddAttribute(5, Immediate ? "oninput" : "onchange", ChangeHandler());
+        Capture(builder, 6);
         builder.CloseElement();
     }
 }
 
 public class InputTextArea : InputBase<string?>
 {
-    protected override bool TryParseValueFromString(string? value, out string? result)
+    protected override bool TryParseValueFromString(string? value, out string? result, [NotNullWhen(false)] out string? validationErrorMessage)
     {
         result = value;
+        validationErrorMessage = null;
         return true;
     }
 
@@ -217,66 +263,96 @@ public class InputTextArea : InputBase<string?>
     {
         builder.OpenElement(0, "textarea");
         AddCommonAttributes(builder, 1);
-        builder.AddAttribute(3, "value", CurrentValueAsString);
-        builder.AddAttribute(4, "onchange", ChangeHandler());
+        builder.AddAttribute(4, "value", CurrentValueAsString);
+        builder.AddAttribute(5, "onchange", ChangeHandler());
+        Capture(builder, 6);
         builder.CloseElement();
     }
 }
 
 public class InputNumber<TValue> : InputBase<TValue>
 {
-    protected override string? FormatValueAsString(TValue? value) => value switch
-    {
-        null => null,
-        double d => d.ToString(CultureInfo.InvariantCulture),
-        float f => ((double)f).ToString(CultureInfo.InvariantCulture),
-        _ => value.ToString(),
-    };
+    /// <summary>The message when the text is no such number; <c>{0}</c> is the field's name.</summary>
+    [Parameter] public string ParsingErrorMessage { get; set; } = "The {0} field must be a number.";
 
-    protected override bool TryParseValueFromString(string? value, out TValue result)
-    {
-        result = BindConverter.Convert<TValue>(value, default!);
-        return true;
-    }
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage) =>
+        TryParse(value, null, ParsingErrorMessage, out result, out validationErrorMessage);
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenElement(0, "input");
         builder.AddAttribute(1, "type", "number");
-        builder.AddAttribute(2, "step", "any");
+        if (AdditionalAttributes is null || !AdditionalAttributes.ContainsKey("step")) builder.AddAttribute(2, "step", "any");
         AddCommonAttributes(builder, 3);
-        builder.AddAttribute(5, "value", CurrentValueAsString);
-        builder.AddAttribute(6, "onchange", ChangeHandler());
+        builder.AddAttribute(6, "value", CurrentValueAsString);
+        builder.AddAttribute(7, "onchange", ChangeHandler());
+        Capture(builder, 8);
         builder.CloseElement();
     }
 }
 
+public enum InputDateType
+{
+    Date,
+    DateTimeLocal,
+    Month,
+    Time,
+}
+
+/// <summary>A date, a month, a time or both, as <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c> or <c>TimeOnly</c>.</summary>
 public class InputDate<TValue> : InputBase<TValue>
 {
-    protected override string? FormatValueAsString(TValue? value) => value is DateTime d ? d.ToString("yyyy-MM-dd") : null;
+    [Parameter] public InputDateType Type { get; set; } = InputDateType.Date;
 
-    protected override bool TryParseValueFromString(string? value, out TValue result)
+    /// <summary>The message when the text is no date; <c>{0}</c> is the field's name.</summary>
+    [Parameter] public string ParsingErrorMessage { get; set; } = "";
+
+    private string Format => Type switch
     {
-        result = BindConverter.Convert<TValue>(value, default!);
-        return true;
+        InputDateType.DateTimeLocal => "yyyy-MM-ddTHH:mm:ss",
+        InputDateType.Month => "yyyy-MM",
+        InputDateType.Time => "HH:mm:ss",
+        _ => "yyyy-MM-dd",
+    };
+
+    protected override string? FormatValueAsString(TValue? value) => ValueText.Format(value, Format);
+
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage)
+    {
+        var message = ParsingErrorMessage.Length > 0 ? ParsingErrorMessage : Type switch
+        {
+            InputDateType.DateTimeLocal => "The {0} field must be a date and time.",
+            InputDateType.Month => "The {0} field must be a year and month.",
+            InputDateType.Time => "The {0} field must be a time.",
+            _ => "The {0} field must be a date.",
+        };
+        return TryParse(value, Format, message, out result, out validationErrorMessage);
     }
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenElement(0, "input");
-        builder.AddAttribute(1, "type", "date");
+        builder.AddAttribute(1, "type", Type switch
+        {
+            InputDateType.DateTimeLocal => "datetime-local",
+            InputDateType.Month => "month",
+            InputDateType.Time => "time",
+            _ => "date",
+        });
         AddCommonAttributes(builder, 2);
-        builder.AddAttribute(4, "value", CurrentValueAsString);
-        builder.AddAttribute(5, "onchange", ChangeHandler());
+        builder.AddAttribute(5, "value", CurrentValueAsString);
+        builder.AddAttribute(6, "onchange", ChangeHandler());
+        Capture(builder, 7);
         builder.CloseElement();
     }
 }
 
 public class InputCheckbox : InputBase<bool>
 {
-    protected override bool TryParseValueFromString(string? value, out bool result)
+    protected override bool TryParseValueFromString(string? value, out bool result, [NotNullWhen(false)] out string? validationErrorMessage)
     {
-        result = value == "true" || value == "True" || value == "on";
+        result = value is "true" or "True" or "on";
+        validationErrorMessage = null;
         return true;
     }
 
@@ -285,102 +361,131 @@ public class InputCheckbox : InputBase<bool>
         builder.OpenElement(0, "input");
         builder.AddAttribute(1, "type", "checkbox");
         AddCommonAttributes(builder, 2);
-        builder.AddAttribute(4, "checked", Value);
-        builder.AddAttribute(5, "onchange", EventCallback.Factory.Create<ChangeEventArgs>(this, e =>
-        {
-            var on = e.Value is bool b ? b : e.Value?.ToString() == "true";
-            Value = on;
-            _ = ValueChanged.InvokeAsync(on);
-            if (CascadedEditContext is not null && Field is not null) CascadedEditContext.NotifyFieldChanged(Field);
-        }));
+        builder.AddAttribute(5, "checked", Value);
+        builder.AddAttribute(6, "onchange", EventCallback.Factory.Create<ChangeEventArgs>(this, e => CurrentValue = BindConverter.ToBool(e.Value)));
+        Capture(builder, 7);
         builder.CloseElement();
     }
 }
 
+/// <summary>A select. With an array as its value it takes several.</summary>
 public class InputSelect<TValue> : InputBase<TValue>
 {
+    private readonly bool _multiple = typeof(TValue).IsArray;
+
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    protected override bool TryParseValueFromString(string? value, out TValue result)
+    protected override string? FormatValueAsString(TValue? value) => ValueText.Format(value) ?? (_multiple ? "[]" : null);
+
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage) =>
+        TryParse(value, null, "The {0} field is not valid.", out result, out validationErrorMessage);
+
+    private void Chosen(ChangeEventArgs e)
     {
-        result = BindConverter.Convert<TValue>(value, default!);
-        return true;
+        if (!_multiple) CurrentValueAsString = e.Value?.ToString();
+        else if (ValueText.TryConvert(e.Value, typeof(TValue), null, out var items)) CurrentValue = (TValue)items!;
     }
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenElement(0, "select");
         AddCommonAttributes(builder, 1);
-        builder.AddAttribute(3, "value", CurrentValueAsString);
-        builder.AddAttribute(4, "onchange", ChangeHandler());
-        builder.AddContent(5, ChildContent);
+        if (_multiple) builder.AddAttribute(4, "multiple", true);
+        builder.AddAttribute(5, "value", CurrentValueAsString);
+        builder.AddAttribute(6, "onchange", EventCallback.Factory.Create<ChangeEventArgs>(this, Chosen));
+        Capture(builder, 7);
+        builder.AddContent(8, ChildContent);
         builder.CloseElement();
     }
 }
 
-/// <summary>Lists every validation message in the form.</summary>
-public class ValidationSummary : ComponentBase
+/// <summary>What the radio buttons of a group share.</summary>
+internal sealed class InputRadioContext(InputRadioContext? parent)
 {
-    [CascadingParameter] private EditContext? Context { get; set; }
+    public readonly InputRadioContext? Parent = parent;
+    public string Name = "";
+    public string? Current;
+    public string Css = "";
+    public EventCallback<ChangeEventArgs> Changed;
 
-    protected override void OnParametersSet()
+    public InputRadioContext? Find(string name)
     {
-        if (Context is not null)
-        {
-            Context.OnValidationStateChanged -= OnChanged;
-            Context.OnValidationStateChanged += OnChanged;
-        }
-    }
-
-    private void OnChanged(object? sender, EventArgs e) => StateHasChanged();
-
-    protected override void BuildRenderTree(RenderTreeBuilder builder)
-    {
-        if (Context is null) return;
-        var any = false;
-        foreach (var m in Context.GetValidationMessages())
-        {
-            if (!any)
-            {
-                builder.OpenElement(0, "ul");
-                builder.AddAttribute(1, "class", "validation-errors");
-                any = true;
-            }
-            builder.OpenElement(2, "li");
-            builder.AddAttribute(3, "class", "validation-message");
-            builder.AddContent(4, m);
-            builder.CloseElement();
-        }
-        if (any) builder.CloseElement();
+        for (var c = this; c is not null; c = c.Parent)
+            if (c.Name == name) return c;
+        return null;
     }
 }
 
-/// <summary>The messages for one field.</summary>
-public class ValidationMessage : ComponentBase
+/// <summary>Radio buttons for one value; the <see cref="InputRadio{TValue}"/>s go anywhere inside.</summary>
+public class InputRadioGroup<TValue> : InputBase<TValue>
 {
-    [CascadingParameter] private EditContext? Context { get; set; }
-    [Parameter] public string Field { get; set; } = "";
+    private static int _count;
 
-    protected override void OnParametersSet()
-    {
-        if (Context is not null)
-        {
-            Context.OnValidationStateChanged -= OnChanged;
-            Context.OnValidationStateChanged += OnChanged;
-        }
-    }
+    private readonly string _defaultName = "rz-radio-" + ++_count;
+    private InputRadioContext? _radios;
 
-    private void OnChanged(object? sender, EventArgs e) => StateHasChanged();
+    [CascadingParameter] private InputRadioContext? Outer { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The buttons' <c>name</c>; one of its own unless given.</summary>
+    [Parameter] public string? Name { get; set; }
+
+    protected override void OnParametersSet() => _radios ??= new InputRadioContext(Outer);
+
+    protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TValue result, [NotNullWhen(false)] out string? validationErrorMessage) =>
+        TryParse(value, null, "The {0} field is not valid.", out result, out validationErrorMessage);
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        if (Context is null) return;
-        foreach (var m in Context.GetValidationMessages(Field))
+        _radios!.Name = Name ?? _defaultName;
+        _radios.Current = CurrentValueAsString;
+        _radios.Css = CssClass;
+        _radios.Changed = ChangeHandler();
+        builder.OpenComponent<CascadingValue<InputRadioContext>>(0);
+        builder.AddComponentParameter(1, "Value", _radios);
+        builder.AddComponentParameter(2, "ChildContent", ChildContent);
+        builder.CloseComponent();
+    }
+}
+
+/// <summary>One choice of an <see cref="InputRadioGroup{TValue}"/>.</summary>
+public class InputRadio<TValue> : ComponentBase
+{
+    [CascadingParameter] private InputRadioContext? Cascaded { get; set; }
+
+    [Parameter] public TValue? Value { get; set; }
+
+    /// <summary>The group's name, to belong to an outer group.</summary>
+    [Parameter] public string? Name { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    public ElementReference? Element { get; protected set; }
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        var group = (Name is null ? Cascaded : Cascaded?.Find(Name))
+            ?? throw new InvalidOperationException("InputRadio must have an ancestor InputRadioGroup" + (Name is null ? "." : " with a matching 'Name' property."));
+        var value = ValueText.Format(Value);
+        string? css = null;
+        builder.OpenElement(0, "input");
+        builder.AddAttribute(1, "type", "radio");
+        if (AdditionalAttributes is not null)
         {
-            builder.OpenElement(0, "div");
-            builder.AddAttribute(1, "class", "validation-message");
-            builder.AddContent(2, m);
-            builder.CloseElement();
+            foreach (var kv in AdditionalAttributes)
+            {
+                if (kv.Key == "class") css = kv.Value?.ToString();
+                else builder.AddAttribute(2, kv.Key, kv.Value);
+            }
         }
+        css = string.IsNullOrEmpty(css) ? group.Css : (css + " " + group.Css).TrimEnd();
+        if (css.Length > 0) builder.AddAttribute(3, "class", css);
+        builder.AddAttribute(4, "name", group.Name);
+        builder.AddAttribute(5, "value", value ?? "");
+        builder.AddAttribute(6, "checked", value == group.Current);
+        builder.AddAttribute(7, "onchange", group.Changed);
+        builder.AddElementReferenceCapture(8, e => Element = e);
+        builder.CloseElement();
     }
 }

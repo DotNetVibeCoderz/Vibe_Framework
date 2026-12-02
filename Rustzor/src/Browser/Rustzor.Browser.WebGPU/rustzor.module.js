@@ -9,7 +9,27 @@ export function install({ ops, addHandle, getHandle, elementOf }) {
     adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error("no WebGPU adapter");
     device = await adapter.requestDevice();
+    // A lost device (driver reset, GPU switch) is replaced on the next call.
+    device.lost.then(() => (device = null));
     return device;
+  };
+  // WebGPU reports a bad shader on the side and carries on with zeros; make it fail the call.
+  const compile = async (dev, code) => {
+    const module = dev.createShaderModule({ code });
+    const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === "error");
+    if (errors.length) throw new Error("WGSL: " + errors.map((m) => `${m.lineNum}:${m.linePos} ${m.message}`).join("; "));
+    return module;
+  };
+  const checked = async (dev, work) => {
+    dev.pushErrorScope("validation");
+    let result;
+    try {
+      result = await work();
+    } finally {
+      const error = await dev.popErrorScope();
+      if (error) throw new Error("WebGPU: " + error.message);
+    }
+    return result;
   };
   const fromB64 = (s) => {
     const bin = atob(s);
@@ -31,6 +51,7 @@ export function install({ ops, addHandle, getHandle, elementOf }) {
   };
   ops["gpu.compute"] = async ({ code, input, outLen, wx, wy, params }) => {
     const dev = await ensure();
+    const module = await compile(dev, code);
     const inBytes = fromB64(input);
     const inBuf = dev.createBuffer({ size: Math.max(16, inBytes.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     dev.queue.writeBuffer(inBuf, 0, inBytes);
@@ -39,23 +60,33 @@ export function install({ ops, addHandle, getHandle, elementOf }) {
     const uni = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     dev.queue.writeBuffer(uni, 0, new Float32Array([params[0] ?? 0, params[1] ?? 0, params[2] ?? 0, params[3] ?? 0]));
     const read = dev.createBuffer({ size: outSize, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-    const pipeline = dev.createComputePipeline({ layout: "auto", compute: { module: dev.createShaderModule({ code }), entryPoint: "main" } });
-    const bind = dev.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: inBuf } },
-        { binding: 1, resource: { buffer: outBuf } },
-        { binding: 2, resource: { buffer: uni } },
-      ].filter((e) => code.includes(`@binding(${e.binding})`)),
+    // The layout is fixed, so a shader may leave any of the three unused.
+    const COMPUTE = GPUShaderStage.COMPUTE;
+    await checked(dev, () => {
+      const layout = dev.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: COMPUTE, buffer: { type: "read-only-storage" } },
+          { binding: 1, visibility: COMPUTE, buffer: { type: "storage" } },
+          { binding: 2, visibility: COMPUTE, buffer: { type: "uniform" } },
+        ],
+      });
+      const pipeline = dev.createComputePipeline({
+        layout: dev.createPipelineLayout({ bindGroupLayouts: [layout] }),
+        compute: { module, entryPoint: "main" },
+      });
+      const bind = dev.createBindGroup({
+        layout,
+        entries: [inBuf, outBuf, uni].map((buffer, binding) => ({ binding, resource: { buffer } })),
+      });
+      const enc = dev.createCommandEncoder();
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, bind);
+      pass.dispatchWorkgroups(wx, wy);
+      pass.end();
+      enc.copyBufferToBuffer(outBuf, 0, read, 0, outSize);
+      dev.queue.submit([enc.finish()]);
     });
-    const enc = dev.createCommandEncoder();
-    const pass = enc.beginComputePass();
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bind);
-    pass.dispatchWorkgroups(wx, wy);
-    pass.end();
-    enc.copyBufferToBuffer(outBuf, 0, read, 0, outSize);
-    dev.queue.submit([enc.finish()]);
     await read.mapAsync(GPUMapMode.READ);
     const out = new Uint8Array(read.getMappedRange().slice(0, outLen * 4));
     read.unmap();
@@ -78,15 +109,21 @@ export function install({ ops, addHandle, getHandle, elementOf }) {
   return vec4f(p[i], 0.0, 1.0);
 }
 `;
-    const module = dev.createShaderModule({ code: header + code });
-    const pipeline = dev.createRenderPipeline({
-      layout: "auto",
-      vertex: { module, entryPoint: "vs" },
-      fragment: { module, entryPoint: "fs", targets: [{ format }] },
-      primitive: { topology: "triangle-list" },
-    });
+    const module = await compile(dev, header + code);
     const uniforms = dev.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const bind = dev.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uniforms } }] });
+    // A fixed layout: a shader that never reads `u` is fine too.
+    const { pipeline, bind } = await checked(dev, () => {
+      const layout = dev.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } }] });
+      return {
+        pipeline: dev.createRenderPipeline({
+          layout: dev.createPipelineLayout({ bindGroupLayouts: [layout] }),
+          vertex: { module, entryPoint: "vs" },
+          fragment: { module, entryPoint: "fs", targets: [{ format }] },
+          primitive: { topology: "triangle-list" },
+        }),
+        bind: dev.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: uniforms } }] }),
+      };
+    });
     return addHandle({ dev, ctx, pipeline, uniforms, bind, canvas, dpr });
   };
   ops["gpu.draw"] = ({ h, t, mx, my, p }) => {

@@ -66,4 +66,10 @@ impl Host for BrowserHost {
     fn utc_offset_minutes(&mut self) -> i32 {
         imports::tz_offset()
     }
+
+    /// `Task.Delay` and `CancelAfter` wait on the page's event loop: sleeping
+    /// on its thread would freeze the tab.
+    fn arm_timer(&mut self, ticket: u32, millis: u64) -> bool {
+        imports::arm_timer(ticket, millis)
+    }
 }

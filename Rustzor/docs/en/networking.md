@@ -1,10 +1,30 @@
 # Networking
 
-Four ways to talk to a server, each a package. The [API Playground sample](samples.md#api-playground) runs all four against one ASP.NET Core server and shows every frame.
+Several ways to talk to a server. The [API Playground sample](samples.md#api-playground) runs the last four against one ASP.NET Core server and shows every frame.
 
-## HTTP: `Rustzor.Browser.Fetch`
+## `HttpClient`
 
-`HttpClient` is not available in the browser runtime; `FetchClient` is the browser's `fetch` with a C# API.
+.NET's `HttpClient` works, over the browser's `fetch`, with nothing to install:
+
+```csharp
+builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri) });
+```
+
+```csharp
+var books = await Http.GetFromJsonAsync<List<Book>>("api/books");
+var created = await Http.PostAsJsonAsync("api/books", new Book("Pulang", "Leila S. Chudori"));
+
+using var response = await Http.GetAsync("api/log", HttpCompletionOption.ResponseHeadersRead);
+using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());    // line by line, as it arrives
+```
+
+All content types are there (JSON, form, multipart, bytes, stream), and `DelegatingHandler`, `Timeout` and cancellation, which also aborts the browser's request. As in Blazor WebAssembly, `SetBrowserRequestCredentials`, `SetBrowserRequestCache`, `SetBrowserRequestMode` and `SetBrowserRequestOption` (in `Microsoft.AspNetCore.Components.WebAssembly.Http`) set what `fetch` is told. There are no proxies, certificates or synchronous calls, and a request body is read in full before it is sent.
+
+An app that uses it downloads the two assemblies behind it (`Rustzor.Bcl.Http`, `Rustzor.Bcl.Json`); other apps do not.
+
+## `Rustzor.Browser.Fetch`
+
+`FetchClient` is `fetch` with a smaller C# API, and the one to choose when download size matters.
 
 ```csharp
 using Rustzor.Browser.Fetch;

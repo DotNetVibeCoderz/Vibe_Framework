@@ -1,0 +1,85 @@
+@page "/http"
+@inject HttpClient Http
+<h1>Http</h1>
+<button id="run" @onclick="Run">Run</button>
+<p id="state">@_state</p>
+<ul>@foreach (var r in _results) { <li class="result">@r</li> }</ul>
+
+@code {
+    public record Item(int Id, string Name, decimal Price);
+
+    private readonly List<string> _results = new();
+    private string _state = "ready";
+
+    private async Task Show(string name, Func<Task<object?>> f)
+    {
+        object? answer;
+        try
+        {
+            answer = await f();
+        }
+        catch (Exception e)
+        {
+            answer = e.GetType().Name + (e.InnerException is { } i ? " <- " + i.GetType().Name : "");
+        }
+        _results.Add(name + ": " + answer);
+    }
+
+    private async Task Run()
+    {
+        _state = "running";
+        await Show("list", async () => string.Join(" ", (await Http.GetFromJsonAsync<List<Item>>("api/items"))!));
+        await Show("post", async () =>
+        {
+            var response = await Http.PostAsJsonAsync("api/echo?x=1", new Item(3, "Kopi \u2615", 4.5m));
+            return $"{(int)response.StatusCode} {response.ReasonPhrase} {response.Headers.GetValues("x-test").First()} {response.Content.Headers.ContentType} {await response.Content.ReadAsStringAsync()}";
+        });
+        await Show("headers", async () =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, "api/echo") { Content = new StringContent("hi") };
+            request.Headers.Authorization = new("Bearer", "t0ken");
+            request.Headers.Add("X-Own", "1");
+            return await (await Http.SendAsync(request)).Content.ReadAsStringAsync();
+        });
+        await Show("cookies", async () =>
+        {
+            async Task<string> Ask(BrowserRequestCredentials credentials)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "api/cookie").SetBrowserRequestCredentials(credentials).SetBrowserRequestCache(BrowserRequestCache.NoStore);
+                return await (await Http.SendAsync(request)).Content.ReadAsStringAsync();
+            }
+            return $"{await Ask(BrowserRequestCredentials.SameOrigin)} {await Ask(BrowserRequestCredentials.Omit)}";
+        });
+        await Show("form", async () => await (await Http.PostAsync("api/echo", new FormUrlEncodedContent(new Dictionary<string, string> { ["a"] = "1 2" }))).Content.ReadAsStringAsync());
+        await Show("bytes", async () => string.Join(",", await Http.GetByteArrayAsync("api/bytes")));
+        await Show("send bytes", async () => await (await Http.PostAsync("api/echo", new ByteArrayContent([0xff, 0, 1]))).Content.ReadAsStringAsync());
+        await Show("missing", async () => (await Http.GetAsync("api/none")).StatusCode);
+        await Show("missing json", async () => await Http.GetFromJsonAsync<Item>("api/none"));
+        await Show("no server", async () => await Http.GetStringAsync("http://localhost:1/"));
+        await Show("stream", async () =>
+        {
+            using var response = await Http.GetAsync("api/stream", HttpCompletionOption.ResponseHeadersRead);
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+            var started = DateTime.Now;
+            var lines = new List<string>();
+            var first = TimeSpan.Zero;
+            while (await reader.ReadLineAsync() is { } line)
+            {
+                if (lines.Count == 0) first = DateTime.Now - started;
+                lines.Add(line);
+            }
+            return string.Join("/", lines) + " " + (first < TimeSpan.FromMilliseconds(250) && DateTime.Now - started > TimeSpan.FromMilliseconds(350));
+        });
+        await Show("timeout", async () =>
+        {
+            using var quick = new HttpClient { BaseAddress = Http.BaseAddress, Timeout = TimeSpan.FromMilliseconds(100) };
+            return await quick.GetStringAsync("api/slow");
+        });
+        await Show("cancelled", async () =>
+        {
+            using var stop = new CancellationTokenSource(100);
+            return await Http.GetStringAsync("api/slow", stop.Token);
+        });
+        _state = "done";
+    }
+}

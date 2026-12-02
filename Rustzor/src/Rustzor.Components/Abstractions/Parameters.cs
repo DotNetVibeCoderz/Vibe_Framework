@@ -94,6 +94,7 @@ internal sealed class ComponentDescriptor
 
     public readonly Dictionary<string, PropertyInfo> Parameters = new();
     public readonly List<(PropertyInfo Property, string? Name)> Cascading = new();
+    public readonly List<(PropertyInfo Property, string Name)> Query = new();
     public readonly List<PropertyInfo> Injected = new();
     public PropertyInfo? CatchAll;
 
@@ -111,10 +112,15 @@ internal sealed class ComponentDescriptor
             foreach (var p in t.GetProperties(Declared))
             {
                 if (!seen.Add(p.Name)) continue;
+                var fromQuery = p.GetCustomAttribute<SupplyParameterFromQueryAttribute>(true);
+                if (fromQuery is not null) d.Query.Add((p, fromQuery.Name ?? p.Name));
                 foreach (var attr in p.GetCustomAttributes(true))
                 {
                     switch (attr)
                     {
+                        // Blazor once wanted both attributes, and takes either way.
+                        case ParameterAttribute when fromQuery is not null:
+                            break;
                         case ParameterAttribute pa:
                             d.Parameters[p.Name.ToLowerInvariant()] = p;
                             if (pa.CaptureUnmatchedValues) d.CatchAll = p;
@@ -139,6 +145,8 @@ internal sealed class ComponentDescriptor
     public PropertyInfo? FindCascading(string name)
     {
         foreach (var (property, _) in Cascading)
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)) return property;
+        foreach (var (property, _) in Query)
             if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)) return property;
         return null;
     }

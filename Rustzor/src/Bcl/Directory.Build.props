@@ -1,0 +1,20 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!--
+    Parts of the .NET class library that RustBCL does not have, written in C#
+    under their real names. The runtime binds a type reference by full name to
+    any type already loaded, so an app compiled against the normal reference
+    assemblies finds these.
+
+    They are not packages and nothing compiles against them.
+    scripts/build-runtime.sh stages them in the SDK's runtime/bcl/, and the
+    bundler ships one only to an app that names a type it defines.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- CS0436: the point is to define types the reference assemblies also have. -->
+    <NoWarn>$(NoWarn);CS0436;CS1591</NoWarn>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+</Project>

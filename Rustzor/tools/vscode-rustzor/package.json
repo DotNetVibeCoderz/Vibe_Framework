@@ -2,7 +2,7 @@
   "name": "rustzor",
   "displayName": "Rustzor",
   "description": "Build C# Razor apps that run in the browser on RustNetRuntime (Rust, compiled to WebAssembly): new projects, serve with live reload, publish, packages and snippets.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "GravicodeStudios",
   "author": { "name": "Gravicode Studios" },
   "license": "MIT",
@@ -16,7 +16,9 @@
   "main": "./extension.js",
   "activationEvents": [
     "workspaceContains:**/*.csproj",
-    "onCommand:rustzor.newProject"
+    "onCommand:rustzor.newProject",
+    "onDebugResolve:rustzor",
+    "onDebugInitialConfigurations"
   ],
   "contributes": {
     "commands": [
@@ -45,6 +47,38 @@
         "rustzor.cliPath": { "type": "string", "default": "rustzor", "description": "The rustzor command, if it is not on PATH." }
       }
     },
+    "breakpoints": [
+      { "language": "razor" },
+      { "language": "aspnetcorerazor" },
+      { "language": "csharp" }
+    ],
+    "debuggers": [
+      {
+        "type": "rustzor",
+        "label": "Rustzor (C# in the browser)",
+        "languages": ["razor", "aspnetcorerazor", "csharp"],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "project": { "type": "string", "description": "The app's .csproj, or its folder. Default: the one the open file is in." },
+              "port": { "type": "number", "default": 5080, "description": "Port of the development server." },
+              "openBrowser": { "type": "boolean", "default": true, "description": "Open the app in the browser." },
+              "stopOnEntry": { "type": "boolean", "default": false, "description": "Stop at the first line of Main." }
+            }
+          }
+        },
+        "initialConfigurations": [
+          { "type": "rustzor", "request": "launch", "name": "Rustzor: debug in the browser", "project": "${workspaceFolder}" }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Rustzor: debug in the browser",
+            "description": "Build, serve and debug a Rustzor app; breakpoints in .razor and .cs files stop the page.",
+            "body": { "type": "rustzor", "request": "launch", "name": "Rustzor: debug in the browser", "project": "^\"\\${workspaceFolder}\"" }
+          }
+        ]
+      }
+    ],
     "snippets": [
       { "language": "aspnetcorerazor", "path": "./snippets/razor.json" },
       { "language": "razor", "path": "./snippets/razor.json" },

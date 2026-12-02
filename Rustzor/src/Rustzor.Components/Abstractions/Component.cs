@@ -58,6 +58,12 @@ public readonly struct RenderHandle
     internal int ComponentId => _componentId;
 
     public void Render(RenderFragment renderFragment) => Renderer.Enqueue(_componentId, renderFragment);
+
+    public Task DispatchExceptionAsync(Exception exception)
+    {
+        Renderer.HandleException(_componentId, exception);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>There is one thread in the browser, so dispatching is calling.</summary>

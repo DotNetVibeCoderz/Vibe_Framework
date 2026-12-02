@@ -11,6 +11,10 @@ export const fakeMediaArgs = [
   "--autoplay-policy=no-user-gesture-required",
 ];
 
+// For checks on how long something takes. RZ_TIMING=report prints the numbers
+// without failing on them: a CI machine has no GPU and shares its cores.
+export const timing = (ok) => ok || process.env.RZ_TIMING === "report";
+
 export function launch() {
   return chromium.launch({
     executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",

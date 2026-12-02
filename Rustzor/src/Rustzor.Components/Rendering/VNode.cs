@@ -110,6 +110,18 @@ internal sealed class ComponentState
     public readonly IComponent Component;
     public readonly ComponentState? Parent;
 
+    /// <summary>
+    /// Where it is, as hot reload finds it again: the types and the order among
+    /// siblings of the same type, from the root.
+    /// </summary>
+    public string HotKey = "";
+
+    /// <summary>How many children of each type it has made, for their keys.</summary>
+    public Dictionary<Type, int>? ChildCounts;
+
+    /// <summary>Hot reload has looked for what it had before.</summary>
+    public bool HotChecked;
+
     /// <summary>The DOM element the component's nodes live in.</summary>
     public int ParentDomId;
 
@@ -118,5 +130,12 @@ internal sealed class ComponentState
 
     public List<VNode> Tree = new();
     public List<ParameterValue>? LastParameters;
+
+    /// <summary>When it was last given parameters, counted over all components.</summary>
+    public int SuppliedAt;
+
+    /// <summary>For a <c>CascadingValue</c>: who takes its value, and when it last changed, until they know.</summary>
+    public readonly List<ComponentState> Subscribers = new();
+    public int CascadeAt;
     public bool Disposed;
 }

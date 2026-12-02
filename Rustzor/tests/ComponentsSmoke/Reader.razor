@@ -1,0 +1,8 @@
+<span class="reader">@Theme @Level @Company @(++_renders > 0)</span>
+
+@code {
+    [CascadingParameter] public string? Theme { get; set; }
+    [CascadingParameter(Name = "Level")] public int Level { get; set; }
+    [CascadingParameter(Name = "Company")] public string? Company { get; set; }
+    private int _renders;
+}

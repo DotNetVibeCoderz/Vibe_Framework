@@ -81,6 +81,11 @@ class Runtime {
         host_now: () => performance.now(),
         host_wall: () => Date.now(),
         host_tz_offset: () => -new Date().getTimezoneOffset(),
+        host_arm_timer: (ticket, ms) => {
+          // setTimeout keeps 31 bits of milliseconds; a longer wait goes in steps.
+          const wait = (left) => setTimeout(() => (left > 2 ** 30 ? wait(left - 2 ** 30) : rt.timer(ticket)), Math.min(left, 2 ** 30));
+          wait(ms);
+        },
         host_call(opPtr, opLen, argPtr, argLen) {
           const op = rt.str(opPtr, opLen);
           const arg = rt.str(argPtr, argLen);
@@ -100,20 +105,6 @@ class Runtime {
         host_take(dst) {
           rt.bytes(dst, rt.pending.length).set(rt.pending);
           rt.pending = null;
-        },
-        host_aot_call(index, _args, _argc) {
-          return rt.aot.exports["t" + index](16);
-        },
-        host_aot_copy(toAot, here, there, len) {
-          const mem = rt.aot.exports.memory;
-          const need = there + len;
-          if (need > mem.buffer.byteLength) {
-            mem.grow(Math.ceil((need - mem.buffer.byteLength) / 65536));
-          }
-          const aotBytes = new Uint8Array(mem.buffer, there, len);
-          const ours = rt.bytes(here, len);
-          if (toAot) aotBytes.set(ours);
-          else ours.set(aotBytes);
         },
       },
     };
@@ -168,12 +159,23 @@ class Runtime {
 
   /** Installs the AOT module and its manifest. Returns methods installed. */
   async loadAot(moduleBytes, manifest) {
-    const { instance } = await WebAssembly.instantiate(moduleBytes, {});
-    this.aot = instance;
+    // The module works in this runtime's memory, and calls its `rz_aot_*`.
+    const { instance } = await WebAssembly.instantiate(moduleBytes, { env: { memory: this.memory }, rz: this.exports });
     const [ptr, len] = this.put(manifest);
     const count = this.exports.rz_aot_install(ptr, len);
     this.exports.rz_free(ptr, len);
     if (count < 0) throw new Error(this.result());
+    if (count === 0) {
+      console.warn("Rustzor: the AOT module was built for another runtime; running interpreted.");
+      return 0;
+    }
+    const areas = JSON.parse(this.result());
+    instance.exports.init(areas.data, areas.statics, areas.stack, areas.stackEnd);
+    const table = this.exports.__indirect_function_table;
+    const base = table.grow(areas.methods);
+    for (let i = 0; i < areas.methods; i++) table.set(base + i, instance.exports["t" + i]);
+    this.exports.rz_aot_table(base);
+    this.aot = instance;
     return count;
   }
 
@@ -192,7 +194,7 @@ class Runtime {
    */
   invoke(type, method, arg) {
     if (this.busy) {
-      this.queue.push([type, method, arg]);
+      this.queue.push(() => this.invokeNow(type, method, arg));
       return undefined;
     }
     return this.enter(() => this.invokeNow(type, method, arg));
@@ -209,6 +211,14 @@ class Runtime {
     return text;
   }
 
+  /** A `Task.Delay` or `CancelAfter` the runtime armed is due. */
+  timer(ticket) {
+    this.queue.push(() => {
+      if (this.exports.rz_timer(ticket) < 0) throw new Error(this.result());
+    });
+    if (!this.busy) this.drain();
+  }
+
   enter(fn) {
     this.busy++;
     try {
@@ -221,13 +231,35 @@ class Runtime {
 
   drain() {
     while (this.queue.length && this.busy === 0) {
-      const [type, method, arg] = this.queue.shift();
+      const call = this.queue.shift();
       try {
-        this.enter(() => this.invokeNow(type, method, arg));
+        this.enter(call);
       } catch (e) {
         this.log(2, String(e.message || e));
       }
     }
+  }
+
+  /**
+   * Attaches the C# debugger before `Main` (`rustzor serve` with an editor
+   * attached): `entry` or `run`, then breakpoints as `assembly token offset`
+   * lines. A stop calls the `debug.stopped` operation, which must not return
+   * until the program may go on.
+   */
+  debugAttach(text) {
+    const [ptr, len] = this.put(text);
+    const n = this.exports.rz_debug_attach(ptr, len);
+    this.exports.rz_free(ptr, len);
+    return n;
+  }
+
+  /** Replaces the breakpoints; only between two calls into C#. */
+  debugBreakpoints(text) {
+    if (this.busy) return setTimeout(() => this.debugBreakpoints(text), 0);
+    const [ptr, len] = this.put(text);
+    const n = this.exports.rz_debug_breakpoints(ptr, len);
+    this.exports.rz_free(ptr, len);
+    return n;
   }
 
   stats() {
@@ -393,8 +425,19 @@ function domOf(id) {
 // Properties that must be set as properties, not attributes, to take effect.
 const PROPS = { value: 1, checked: 1, selected: 1, indeterminate: 1 };
 
+/** A `<select multiple>`'s value is a JSON array of its options' values. */
+function selectMany(el, json) {
+  const wanted = new Set(JSON.parse(json));
+  for (const o of el.options) o.selected = wanted.has(o.value);
+}
+
 function setAttr(el, name, value) {
   if (PROPS[name] && name in el) {
+    if (name === "value" && el.tagName === "SELECT" && value[0] === "[") {
+      // Once its options are there.
+      queueMicrotask(() => selectMany(el, value));
+      return;
+    }
     if (name === "value") {
       if (el.value !== value) el.value = value;
       if (el.tagName === "SELECT") queueMicrotask(() => (el.value = value));
@@ -426,6 +469,7 @@ function listen(el, event, handlerId, flags) {
     const payload = eventToWire(e);
     const t = e.target;
     if (t && t.type === "checkbox" && (event === "change" || event === "input")) payload.value = t.checked;
+    if (t && t.type === "select-multiple") payload.value = Array.from(t.selectedOptions, (o) => o.value);
     for (const k of ["pageX", "pageY", "movementX", "movementY", "detail", "pointerType", "pressure", "isPrimary"])
       if (k in e) payload[k] = e[k];
     runtime.invoke("Rustzor.Components.RendererInterop", "DispatchEvent", `${handlerId}|${event}|${JSON.stringify(payload)}`);
@@ -479,6 +523,13 @@ ops["dom.patch"] = (batch) => {
           n = list;
           nodes.set(op[2], list);
         }
+        // <title> is SVG's too, and that is what case 1 made of it.
+        if (parent === document.head && n.tagName === "title") {
+          const title = document.createElement("title");
+          title.append(...n.childNodes);
+          title[RZ] = op[2];
+          nodes.set(op[2], (n = title));
+        }
         if (Array.isArray(n)) for (const x of n) parent.insertBefore(x, before);
         else parent.insertBefore(n, before);
         break;
@@ -515,9 +566,11 @@ ops["dom.patch"] = (batch) => {
         break;
       }
       case 12: {
-        const host = document.querySelector(op[2]);
-        if (!host) throw new Error(`Rustzor: no element matches '${op[2]}'`);
-        host.textContent = "";
+        // "head::after" adds to what is there, "#app" replaces it.
+        const [selector, where] = op[2].split("::");
+        const host = document.querySelector(selector);
+        if (!host) throw new Error(`Rustzor: no element matches '${selector}'`);
+        if (!where) host.textContent = "";
         host[RZ] = op[1];
         nodes.set(op[1], host);
         break;
@@ -554,6 +607,100 @@ ops["app.ready"] = () => {
   document.documentElement.classList.add("rz-ready");
   const splash = document.getElementById("rz-splash");
   if (splash) splash.remove();
+};
+
+// <FocusOnNavigate>: the page's heading, so a screen reader starts there.
+ops["el.focusFirst"] = ({ selector }) => {
+  const el = document.querySelector(selector);
+  if (!el) return;
+  if (!el.hasAttribute("tabindex")) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+};
+
+// ── <InputFile> ─────────────────────────────────────────────────────────────
+
+const files = new Map();
+let nextFile = 1;
+
+function wireFile(file) {
+  const id = nextFile++;
+  files.set(id, file);
+  return { id, name: file.name, size: file.size, type: file.type, modified: file.lastModified };
+}
+
+ops["file.watch"] = ({ el, id }) => {
+  const input = elementOf(el);
+  input.addEventListener("click", () => (input.value = "")); // so the same file can be chosen again
+  input.addEventListener("change", () => {
+    if (input.files.length) dispatch(id, Array.from(input.files, wireFile));
+  });
+};
+ops["file.read"] = async ({ id, at, count }) => {
+  const file = files.get(id);
+  if (!file) throw new Error("The file is no longer available: it was released.");
+  const bytes = new Uint8Array(await file.slice(at, at + count).arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+ops["file.image"] = async ({ id, format, width, height }) => {
+  const source = await createImageBitmap(files.get(id));
+  const scale = Math.min(1, width / source.width, height / source.height);
+  const canvas = new OffscreenCanvas(Math.max(1, Math.round(source.width * scale)), Math.max(1, Math.round(source.height * scale)));
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  const blob = await canvas.convertToBlob({ type: format });
+  return wireFile(new File([blob], files.get(id).name, { type: blob.type, lastModified: files.get(id).lastModified }));
+};
+ops["file.release"] = ({ ids }) => ids.forEach((id) => files.delete(id));
+
+// ── <Virtualize> ────────────────────────────────────────────────────────────
+
+const windows = new Map();
+
+function scrollerOf(el) {
+  for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+  return null;
+}
+
+// Tells C# when the empty space before or after the rendered items comes near:
+// [which, its height out of sight, the height of the items, the viewport's].
+ops["virtual.watch"] = ({ before, after, id }) => {
+  const [a, b] = [elementOf(before), elementOf(after)];
+  const scroller = scrollerOf(a);
+  // Or the browser scrolls along when the space above the items changes.
+  (scroller ?? document.documentElement).style.overflowAnchor = "none";
+  const range = document.createRange();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting || !a.isConnected || !b.isConnected) continue;
+        range.setStartAfter(a);
+        range.setEndBefore(b);
+        const items = range.getBoundingClientRect().height;
+        const view = e.rootBounds?.height ?? innerHeight;
+        if (e.target === a) dispatch(id, [0, e.intersectionRect.top - e.boundingClientRect.top, items, view]);
+        else if (b.offsetHeight > 0) dispatch(id, [1, e.boundingClientRect.bottom - e.intersectionRect.bottom, items, view]);
+      }
+    },
+    { root: scroller, rootMargin: "50px" },
+  );
+  observer.observe(a);
+  observer.observe(b);
+  // The observer only speaks when a spacer enters: one that grew or shrank
+  // while in sight has to be looked at again.
+  const resized = new MutationObserver((changes) => {
+    for (const { target } of changes) {
+      observer.unobserve(target);
+      observer.observe(target);
+    }
+  });
+  for (const s of [a, b]) resized.observe(s, { attributes: true, attributeFilter: ["style"] });
+  windows.set(id, () => (observer.disconnect(), resized.disconnect()));
+};
+ops["virtual.stop"] = ({ id }) => {
+  windows.get(id)?.();
+  windows.delete(id);
 };
 
 // IJSRuntime.InvokeAsync("path.to.fn", args): ElementReferences become nodes.
@@ -649,7 +796,11 @@ export async function start(options = {}) {
   }
   rt.bootMillis = performance.now() - t0;
   if (entryId < 0) throw new Error(`Rustzor: entry assembly ${boot.entry}.dll is not in the manifest`);
+  // The development server's page script (rustzor serve) gives state back here.
+  const dev = globalThis.RustzorDev;
+  dev?.beforeMain?.(rt);
   rt.runMain(entryId);
+  dev?.afterMain?.(rt);
   if (!options.quiet) {
     console.info(
       `%cRustzor%c started in ${rt.bootMillis.toFixed(0)} ms (${boot.assemblies.length} assemblies${rt.aotMethods ? `, ${rt.aotMethods} AOT methods` : ""}). Built by Gravicode Studios, led by Kang Fadhil.`,

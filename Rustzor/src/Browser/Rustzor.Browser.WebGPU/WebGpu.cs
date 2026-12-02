@@ -68,7 +68,7 @@ public static class Gpu
 /// A canvas drawn by a WGSL fragment shader over the whole surface. The shader
 /// receives <c>u: Uniforms</c> at group 0 binding 0 with
 /// <c>time: f32, width: f32, height: f32, mouseX: f32, mouseY: f32</c> and up
-/// to eleven custom floats in <c>p: array&lt;vec4&lt;f32&gt;, 3&gt;</c>.
+/// to twelve custom floats in <c>p: array&lt;vec4&lt;f32&gt;, 3&gt;</c>.
 /// </summary>
 public sealed class ShaderCanvas : IDisposable
 {

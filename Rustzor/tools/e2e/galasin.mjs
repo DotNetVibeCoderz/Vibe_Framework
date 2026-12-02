@@ -7,7 +7,7 @@
 // referee's tab closes, the language toggle, the rules page, and how long frames and the
 // referee's ticks take. Fails on any console error.
 // usage: node galasin.mjs <base-url>   (the built site served, e.g. by tools/dev/serve.mjs)
-import { launch } from "./chrome.mjs";
+import { launch, timing } from "./chrome.mjs";
 
 const base = (process.argv[2] ?? "http://localhost:5392").replace(/\/$/, "");
 const room = "uji" + Date.now().toString(36);
@@ -179,8 +179,8 @@ const snaps1 = await b.evaluate(() => globalThis.__gs.stats.snaps);
 const hostPage = (await attr(a, "data-host")) === "1" ? a : b;
 const tick = +(await hostPage.getAttribute(".gl-perf", "data-tick"));
 check("snapshots arrive about twenty times a second", (snaps1 - snaps0) / 3 > 15, `${((snaps1 - snaps0) / 3).toFixed(1)}/s`);
-check("a frame of the yard takes little time", fs.cpuP95 < 8 && fs.gapMedian < 20, `cpu median ${fs.cpuMedian.toFixed(1)} ms, p95 ${fs.cpuP95.toFixed(1)} ms, frame interval ${fs.gapMedian.toFixed(1)} ms`);
-check("the referee's C# tick stays small", tick > 0 && tick < 8, `${tick.toFixed(2)} ms per tick, 20 ticks a second`);
+check("a frame of the yard takes little time", timing(fs.cpuP95 < 8 && fs.gapMedian < 20), `cpu median ${fs.cpuMedian.toFixed(1)} ms, p95 ${fs.cpuP95.toFixed(1)} ms, frame interval ${fs.gapMedian.toFixed(1)} ms`);
+check("the referee's C# tick stays small", tick > 0 && timing(tick < 8), `${tick.toFixed(2)} ms per tick, 20 ticks a second`);
 
 const c = await open("C");
 const watching = await until(c, () => document.querySelector(".gl-watch") && globalThis.__gs.ents().length === 8, null, 6000);

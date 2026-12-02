@@ -5,7 +5,7 @@ namespace Rustzor.Browser.Push;
 /// <summary>
 /// Web Push: subscribe this browser so a server can send notifications while
 /// the app is closed. Requires a registered service worker that handles the
-/// <c>push</c> event (the PWA template has one) and the server VAPID public key.
+/// <c>push</c> event (the one the SDK adds with <c>&lt;RustzorServiceWorker&gt;true&lt;/RustzorServiceWorker&gt;</c> does) and the server VAPID public key.
 /// </summary>
 public static class PushManager
 {

@@ -34,6 +34,8 @@ Setiap API browser adalah package terpisah, `Rustzor.Browser.*`, sehingga aplika
 
 API perangkat keras (Bluetooth, USB, Serial, HID, NFC) membutuhkan secure context, gestur pengguna untuk meminta akses perangkat, dan browser yang mengimplementasikannya (umumnya Chromium di desktop dan Android). Periksa `IsSupported` sebelum menawarkan fitur tersebut.
 
+Setiap library diuji di Chrome oleh aplikasi contoh atau oleh `tools/e2e/browser-apis.mjs`. Bluetooth, USB, Serial, HID, NFC, WebXR, dan sensor generik diuji di sana dengan tiruan perangkatnya, bukan dengan perangkat keras sungguhan.
+
 ## Contoh
 
 ### DOM dan keyboard
@@ -83,6 +85,25 @@ if (await Notifier.RequestPermissionAsync()) Notifier.Show("Order #058 is ready"
 var here = await Geolocation.GetCurrentPositionAsync(highAccuracy: true);
 var meters = Geolocation.DistanceMeters(here.Latitude, here.Longitude, -6.9175, 107.6191);
 ```
+
+### Offline, outbox, dan push
+
+Isi satu property di project, dan build menambahkan service worker yang membuat aplikasi tetap berjalan saat offline, mengirim request yang mengantre ketika koneksi kembali, dan menampilkan pesan Web Push (`{ title, body, icon, tag, url }`):
+
+```xml
+<RustzorServiceWorker>true</RustzorServiceWorker>
+```
+
+```csharp
+using Rustzor.Browser.BackgroundSync;
+using Rustzor.Browser.Workers;
+
+await ServiceWorkers.RegisterAsync();
+await Outbox.EnqueueAsync("/api/orders", "POST", json);   // dikirim sekarang atau nanti, juga setelah halaman ditutup
+await Outbox.FlushAsync();                          // atau sekarang juga, dan melempar exception jika gagal
+```
+
+`wwwroot/service-worker.js` milik Anda sendiri menggantikannya. Keduanya memerlukan HTTPS atau localhost.
 
 ### Audio
 

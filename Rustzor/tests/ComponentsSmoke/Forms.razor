@@ -1,0 +1,63 @@
+@page "/forms"
+<h1>Forms</h1>
+<EditForm Model="_order" OnValidSubmit="() => _sent = Text()" OnInvalidSubmit='() => _sent = "invalid"'>
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <InputText id="name" @bind-Value="_order.Name" />
+    <ValidationMessage id="name-message" For="() => _order.Name" />
+    <InputNumber id="count" @bind-Value="_order.Count" DisplayName="Count" />
+    <ValidationMessage id="count-message" For="() => _order.Count" />
+    <InputNumber id="discount" @bind-Value="_order.Discount" />
+    <InputDate id="day" @bind-Value="_order.Day" />
+    <InputDate id="at" Type="InputDateType.Time" @bind-Value="_order.At" />
+    <InputDate id="when" Type="InputDateType.DateTimeLocal" @bind-Value="_order.When" />
+    <InputSelect id="size" @bind-Value="_order.Size">
+        <option value="">-</option>
+        @foreach (var s in Enum.GetValues<Size>())
+        {
+            <option value="@s">@s</option>
+        }
+    </InputSelect>
+    <InputSelect id="extras" @bind-Value="_order.Extras">
+        <option value="1">one</option>
+        <option value="2">two</option>
+        <option value="3">three</option>
+    </InputSelect>
+    <InputRadioGroup @bind-Value="_order.Pay">
+        <InputRadio id="cash" Value="Pay.Cash" />
+        <p><InputRadio id="card" Value="Pay.Card" /></p>
+    </InputRadioGroup>
+    <InputCheckbox id="agree" @bind-Value="_order.Agree" />
+    <InputTextArea id="note" @bind-Value="_order.Note" />
+    <button id="send">Send</button>
+</EditForm>
+<p id="sent">@_sent</p>
+<button id="other" @onclick='() => _order = new Order { Name = "Other" }'>Other</button>
+<input id="guid" @bind="_guid" /><input id="plainday" type="date" @bind="_plain" /><p id="plain">@_guid @_plain?.ToString("yyyy-MM-dd")</p>
+
+@code {
+    public enum Size { Small, Large }
+    public enum Pay { Cash, Card }
+
+    public class Order
+    {
+        [Required(ErrorMessage = "A name, please."), StringLength(10)] public string? Name { get; set; }
+        [Range(1, 5)] public int Count { get; set; } = 2;
+        public decimal? Discount { get; set; } = 1.5m;
+        public DateOnly Day { get; set; } = new(2026, 12, 2);
+        public TimeOnly? At { get; set; }
+        public DateTime When { get; set; } = new(2026, 1, 2, 3, 4, 0);
+        [Required] public Size? Size { get; set; }
+        public int[] Extras { get; set; } = [2];
+        public Pay Pay { get; set; } = Pay.Card;
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Agree first.")] public bool Agree { get; set; }
+        public string? Note { get; set; }
+    }
+
+    private Order _order = new();
+    private string _sent = "";
+    private Guid _guid;
+    private DateOnly? _plain;
+
+    private string Text() => $"{_order.Name}|{_order.Count}|{_order.Discount}|{_order.Day:yyyy-MM-dd}|{_order.At:HH:mm}|{_order.When:yyyy-MM-dd HH:mm}|{_order.Size}|{string.Join("+", _order.Extras)}|{_order.Pay}|{_order.Agree}|{_order.Note}";
+}

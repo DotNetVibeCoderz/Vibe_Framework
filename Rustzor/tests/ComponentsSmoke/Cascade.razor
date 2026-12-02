@@ -1,0 +1,10 @@
+@page "/cascade"
+<h1>Cascade</h1>
+<CascadingValue Value="_theme"><CascadingValue Name="Level" Value="_level"><Still /></CascadingValue></CascadingValue>
+<button id="theme" @onclick='() => _theme = "dark"'>Theme</button>
+<button id="level" @onclick="() => _level++">Level</button>
+
+@code {
+    private string? _theme;
+    private int _level = 1;
+}

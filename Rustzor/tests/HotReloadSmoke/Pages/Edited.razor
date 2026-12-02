@@ -1,0 +1,7 @@
+@* tools/e2e/hotreload.mjs changes the next line, rebuilds, and checks the state survived. *@
+<section class="edited"><b class="marker">before</b> <span class="title">@Title</span> clicks <span class="clicks">@_clicks</span> <button class="click" @onclick="() => _clicks++">click</button></section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    private int _clicks;
+}

@@ -35,7 +35,7 @@
         if (Series is not null)
         {
             w.Name("series").BeginArray();
-            foreach (var p in Series) w.BeginObject().Prop("t", p.Time.ToString("yyyy-MM-ddTHH:mm:ss")).Prop("value", p.Value).EndObject();
+            foreach (var p in Series) w.BeginObject().Prop("t", p.Time.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Prop("value", p.Value).EndObject();
             w.EndArray();
         }
         if (Nodes is not null)

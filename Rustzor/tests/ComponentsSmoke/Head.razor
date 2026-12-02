@@ -1,0 +1,16 @@
+@page "/head"
+@page "/head/{Name}"
+<h1>Head</h1>
+<PageTitle>Head @Name</PageTitle>
+<HeadContent>
+    <meta name="description" content="About @Name @_n" />
+    <title>@("T" + _n)</title>
+</HeadContent>
+<SectionContent SectionName="tools"><button id="more" @onclick="() => _n++">More @_n</button></SectionContent>
+<p id="name">[@Name]</p>
+<a id="second" href="head/two">two</a> <a id="first" href="head">none</a> <a id="away" href="">away</a>
+
+@code {
+    [Parameter] public string? Name { get; set; }
+    private int _n;
+}

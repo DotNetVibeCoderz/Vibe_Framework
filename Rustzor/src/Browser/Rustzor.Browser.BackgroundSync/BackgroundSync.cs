@@ -27,8 +27,9 @@ public static class SyncManager
 
 /// <summary>
 /// An outbox in IndexedDB that the service worker drains on <c>sync</c>:
-/// <see cref="EnqueueAsync"/> stores the request; the PWA template service
-/// worker posts every queued item when the network is back.
+/// <see cref="EnqueueAsync"/> stores the request; the service worker the
+/// SDK adds with <c>&lt;RustzorServiceWorker&gt;true&lt;/RustzorServiceWorker&gt;</c> sends every queued
+/// item when the network is back.
 /// </summary>
 public static class Outbox
 {
@@ -37,6 +38,9 @@ public static class Outbox
         await Js.CallAsync("sync.enqueue", Js.Args("url", url, "method", method, "body", jsonBody));
         if (SyncManager.IsSupported) await SyncManager.RegisterAsync("rustzor-outbox");
     }
+
+    /// <summary>Sends what is queued now, without waiting for a sync event; throws when a request could not be sent.</summary>
+    public static Task FlushAsync() => Js.CallAsync("sync.flush");
 
     public static async Task<int> CountAsync() => (await Js.CallAsync("sync.count")).AsInt();
 }

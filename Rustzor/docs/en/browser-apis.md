@@ -34,6 +34,8 @@ Each browser API is a separate package, `Rustzor.Browser.*`, so an app downloads
 
 Hardware APIs (Bluetooth, USB, Serial, HID, NFC) need a secure context, a user gesture to request a device, and a browser that implements them (mostly Chromium on desktop and Android). Check `IsSupported` before offering the feature.
 
+Every library is exercised in Chrome by the samples or by `tools/e2e/browser-apis.mjs`. Bluetooth, USB, Serial, HID, NFC, WebXR and the generic sensors are checked there against stand-ins for the devices, not with real hardware.
+
 ## Examples
 
 ### DOM and keyboard
@@ -83,6 +85,25 @@ if (await Notifier.RequestPermissionAsync()) Notifier.Show("Order #058 is ready"
 var here = await Geolocation.GetCurrentPositionAsync(highAccuracy: true);
 var meters = Geolocation.DistanceMeters(here.Latitude, here.Longitude, -6.9175, 107.6191);
 ```
+
+### Offline, outbox and push
+
+Set one property in the project, and the build adds a service worker that keeps the app working offline, sends queued requests when the connection returns, and shows Web Push messages (`{ title, body, icon, tag, url }`):
+
+```xml
+<RustzorServiceWorker>true</RustzorServiceWorker>
+```
+
+```csharp
+using Rustzor.Browser.BackgroundSync;
+using Rustzor.Browser.Workers;
+
+await ServiceWorkers.RegisterAsync();
+await Outbox.EnqueueAsync("/api/orders", "POST", json);   // sent now or later, also after the page has closed
+await Outbox.FlushAsync();                          // or now, and throw if it cannot be
+```
+
+A `wwwroot/service-worker.js` of your own takes its place. The browser needs HTTPS or localhost for either.
 
 ### Audio
 

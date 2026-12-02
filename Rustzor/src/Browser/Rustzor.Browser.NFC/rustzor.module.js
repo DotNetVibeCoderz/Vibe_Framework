@@ -4,7 +4,6 @@ export function install({ ops, dispatch, addHandle }) {
   ops["nfc.scan"] = async ({ id }) => {
     const reader = new NDEFReader();
     const controller = new AbortController();
-    await reader.scan({ signal: controller.signal });
     reader.onreading = (e) => {
       const records = e.message.records.map((r) => ({
         type: r.recordType,
@@ -14,6 +13,8 @@ export function install({ ops, dispatch, addHandle }) {
       dispatch(id, { serial: e.serialNumber, records });
     };
     reader.onreadingerror = () => dispatch(id, { error: "the tag could not be read" });
+    // Handlers first: a tag already in reach is read as soon as the scan starts.
+    await reader.scan({ signal: controller.signal });
     return addHandle(() => controller.abort());
   };
   ops["nfc.write"] = async ({ text, url }) => {

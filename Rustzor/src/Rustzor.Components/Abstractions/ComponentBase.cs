@@ -50,6 +50,9 @@ public abstract class ComponentBase : IComponent, IHandleEvent, IHandleAfterRend
 
     protected virtual Task OnAfterRenderAsync(bool firstRender) => Task.CompletedTask;
 
+    /// <summary>For <see cref="HotReload"/>: its fields were given back.</summary>
+    internal void HotRender() => StateHasChanged();
+
     /// <summary>Asks for a re-render. Several calls before the render coalesce into one.</summary>
     protected void StateHasChanged()
     {
@@ -73,11 +76,8 @@ public abstract class ComponentBase : IComponent, IHandleEvent, IHandleAfterRend
 
     protected Task InvokeAsync(Func<Task> workItem) => _renderHandle.Dispatcher.InvokeAsync(workItem);
 
-    protected Task DispatchExceptionAsync(Exception exception)
-    {
-        Rustzor.Interop.Js.Log(2, exception.ToString());
-        return Task.CompletedTask;
-    }
+    /// <summary>Treats an exception from outside the lifecycle, such as a timer's, as this component's: an <see cref="Web.ErrorBoundary"/> sees it.</summary>
+    protected Task DispatchExceptionAsync(Exception exception) => _renderHandle.DispatchExceptionAsync(exception);
 
     void IComponent.Attach(RenderHandle renderHandle)
     {
@@ -124,7 +124,7 @@ public abstract class ComponentBase : IComponent, IHandleEvent, IHandleAfterRend
     {
         OnParametersSet();
         var task = OnParametersSetAsync();
-        var shouldAwait = !task.IsCompleted;
+        var shouldAwait = !task.IsCompletedSuccessfully && !task.IsCanceled; // a failed one throws there
         StateHasChanged();
         return shouldAwait ? CallStateHasChangedOnAsyncCompletion(task) : Task.CompletedTask;
     }
@@ -146,7 +146,7 @@ public abstract class ComponentBase : IComponent, IHandleEvent, IHandleAfterRend
     Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
     {
         var task = callback.InvokeAsync(arg);
-        var shouldAwait = !task.IsCompleted;
+        var shouldAwait = !task.IsCompletedSuccessfully && !task.IsCanceled; // a failed one throws there
         StateHasChanged();
         return shouldAwait ? CallStateHasChangedOnAsyncCompletion(task) : Task.CompletedTask;
     }
@@ -168,6 +168,7 @@ public abstract class LayoutComponentBase : ComponentBase
 }
 
 /// <summary>Supplies a value to every descendant with a matching <c>[CascadingParameter]</c>.</summary>
+/// <remarks>A new value reaches them all, whether or not what is between re-renders, unless <see cref="IsFixed"/>.</remarks>
 public class CascadingValue<TValue> : ComponentBase, ICascadingValueComponent
 {
     [Parameter] public TValue? Value { get; set; }
@@ -178,7 +179,7 @@ public class CascadingValue<TValue> : ComponentBase, ICascadingValueComponent
     bool ICascadingValueComponent.CanSupply(Type type, string? name)
     {
         if (name is not null || Name is not null) return string.Equals(name, Name, StringComparison.OrdinalIgnoreCase);
-        return Value is not null && type.IsInstanceOfType(Value);
+        return type.IsAssignableFrom(typeof(TValue)) || (Value is not null && type.IsInstanceOfType(Value));
     }
 
     object? ICascadingValueComponent.CurrentValue => Value;
@@ -198,38 +199,5 @@ public sealed class DynamicComponent : ComponentBase
         if (Parameters is not null)
             foreach (var kv in Parameters) builder.AddComponentParameter(1, kv.Key, kv.Value);
         builder.CloseComponent();
-    }
-}
-
-/// <summary>Catches exceptions from its child content and shows <see cref="ErrorContent"/> instead.</summary>
-public class ErrorBoundary : ComponentBase
-{
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-    [Parameter] public RenderFragment<Exception>? ErrorContent { get; set; }
-
-    protected Exception? CurrentException { get; private set; }
-
-    public void Recover()
-    {
-        CurrentException = null;
-        StateHasChanged();
-    }
-
-    protected override void BuildRenderTree(RenderTreeBuilder builder)
-    {
-        if (CurrentException is null)
-        {
-            builder.AddContent(0, ChildContent);
-            return;
-        }
-        if (ErrorContent is not null)
-        {
-            builder.AddContent(1, ErrorContent(CurrentException));
-            return;
-        }
-        builder.OpenElement(2, "div");
-        builder.AddAttribute(3, "class", "rz-error-boundary");
-        builder.AddContent(4, "An error has occurred.");
-        builder.CloseElement();
     }
 }

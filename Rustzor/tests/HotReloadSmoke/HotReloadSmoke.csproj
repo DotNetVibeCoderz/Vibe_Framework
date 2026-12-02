@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <!-- State kept across a rebuild under `rustzor serve`, driven by tools/e2e/hotreload.mjs, which edits Pages/Edited.razor and puts it back. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rustzor.Components\Rustzor.Components.csproj" />
+  </ItemGroup>
+</Project>

@@ -10,7 +10,7 @@ Rustzor is a web platform for C#. You write Razor components and ordinary C#; `d
 
 The programming model is Blazor's: `.razor` files, `@code`, `@bind`, `EventCallback`, routing, layouts, dependency injection and forms. Around it sit a component kit, a C# library for each browser API, frameworks for data, games, graphics and AI, integrations with popular JavaScript UI and chart libraries, and clients for SignalR and gRPC-Web.
 
-> **Preview.** This is `0.1.0-preview.3`. The core works and is tested app by app (six sample apps and twenty-one generated templates run in Chrome), but APIs may change before 1.0. See [what is not supported yet](docs/en/limitations.md).
+> **Preview.** This is `0.1.0-preview.4`. The core works and is tested app by app (six sample apps and twenty-one generated templates run in Chrome), but APIs may change before 1.0. See [what is not supported yet](docs/en/limitations.md).
 
 ## Start an app
 
@@ -27,9 +27,9 @@ Or by hand:
 
 ```xml
 <!-- HelloRustzor.csproj -->
-<Project Sdk="Rustzor.Sdk/0.1.0-preview.3">
+<Project Sdk="Rustzor.Sdk/0.1.0-preview.4">
   <ItemGroup>
-    <PackageReference Include="Rustzor.UI" Version="0.1.0-preview.3" />
+    <PackageReference Include="Rustzor.UI" Version="0.1.0-preview.4" />
   </ItemGroup>
 </Project>
 ```
@@ -84,7 +84,7 @@ flowchart LR
 ```
 
 - **Interpreted mode** (the default): RustNetRuntime interprets your IL. Full reflection, fast builds, the same runtime that runs on desktops and microcontrollers.
-- **AOT mode** (`-p:RustzorAot=true`): the build also compiles the app's hot numeric static methods to WebAssembly; everything else stays interpreted, so results never change, only speed. See [build modes](docs/en/aot.md).
+- **AOT mode** (`-p:RustzorAot=true`): the build also compiles the app's methods that work on numbers, arrays, structs and objects to WebAssembly, in the runtime's own memory; everything else stays interpreted, so results never change, only speed. See [build modes](docs/en/aot.md).
 
 Components render into a virtual DOM in C#; the runtime sends the browser only the patches. Each library carries its own JavaScript (`rustzor.module.js`, embedded in its assembly), so an app downloads the browser code of exactly the libraries it references. [Architecture](docs/en/architecture.md).
 

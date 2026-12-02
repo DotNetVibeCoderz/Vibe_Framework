@@ -1,0 +1,18 @@
+@page "/routes/{Id:int:min(5)}"
+@page "/routes/{Key:guid}"
+@page "/routes/on/{Day:datetime}"
+@page "/routes/price/{Price:decimal}/{Word:alpha:length(2,4)?}"
+@page "/routes/{*Rest:nonfile}"
+<h1>Routes</h1>
+<p id="route">@Id|@Key|@Day?.ToString("yyyy-MM-dd")|@Price|@Word|@Rest</p>
+<a id="to7" href="routes/7">7</a> <a id="tokey" href="routes/0f8fad5b-d9cb-469f-a165-70867728950e">key</a> <a id="to3" href="routes/3">3</a>
+<a id="today" href="routes/on/2026-12-02">day</a> <a id="toprice" href="routes/price/12.50/abc">price</a> <a id="tofile" href="routes/a/b.txt">file</a>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] public Guid? Key { get; set; }
+    [Parameter] public DateTime? Day { get; set; }
+    [Parameter] public decimal Price { get; set; }
+    [Parameter] public string? Word { get; set; }
+    [Parameter] public string? Rest { get; set; }
+}

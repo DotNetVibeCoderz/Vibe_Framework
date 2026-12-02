@@ -1,0 +1,15 @@
+<Router AppAssembly="typeof(App).Assembly" OnNavigateAsync="Arrive">
+    <Navigating><p id="navigating">Moment</p></Navigating>
+    <Found Context="data">
+        <RouteView RouteData="data" DefaultLayout="typeof(Frame)" />
+        <FocusOnNavigate RouteData="data" Selector="h1" />
+    </Found>
+    <NotFound><h1>Not here</h1></NotFound>
+</Router>
+
+@code {
+    private async Task Arrive(NavigationContext context)
+    {
+        if (context.Path == "slow") await Task.Delay(300, context.CancellationToken);
+    }
+}

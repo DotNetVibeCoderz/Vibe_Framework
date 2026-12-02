@@ -1,6 +1,11 @@
 // Rustzor.Browser.USB — WebUSB.
-export function install({ ops, addHandle, getHandle }) {
-  const b64 = (view) => btoa(String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset, view.byteLength)));
+export function install({ ops, addHandle, getHandle, releaseHandle }) {
+  const b64 = (view) => {
+    const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   ops["usb.supported"] = () => "usb" in navigator;
   ops["usb.request"] = async ({ vendor }) => {
@@ -15,16 +20,23 @@ export function install({ ops, addHandle, getHandle }) {
     return true;
   };
   ops["usb.out"] = async ({ h, ep, data }) => {
-    await getHandle(h).transferOut(ep, unb64(data));
+    ok("transfer out", await getHandle(h).transferOut(ep, unb64(data)));
     return true;
   };
-  ops["usb.in"] = async ({ h, ep, len }) => b64((await getHandle(h).transferIn(ep, len)).data);
+  // A stalled or babbling endpoint resolves with a status instead of failing.
+  const ok = (what, r) => {
+    if (r.status !== "ok") throw new Error(`USB ${what}: ${r.status}`);
+    return r;
+  };
+  ops["usb.in"] = async ({ h, ep, len }) => b64(ok("transfer in", await getHandle(h).transferIn(ep, len)).data);
   ops["usb.control"] = async ({ h, request, value, index, data }) => {
-    await getHandle(h).controlTransferOut({ requestType: "vendor", recipient: "device", request, value, index }, data ? unb64(data) : undefined);
+    const setup = { requestType: "vendor", recipient: "device", request, value, index };
+    ok("control transfer", await getHandle(h).controlTransferOut(setup, data ? unb64(data) : undefined));
     return true;
   };
   ops["usb.close"] = async ({ h }) => {
     await getHandle(h)?.close();
+    releaseHandle(h);
     return true;
   };
 }

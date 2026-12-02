@@ -476,7 +476,8 @@ public sealed class Scene3D
 }
 
 /// <summary>Draws a <see cref="Scene3D"/> with WebGL 2: Lambert plus hemisphere lighting, a rim highlight for selection, and a ground grid.</summary>
-public sealed class Renderer3D
+/// <summary>The WebGL 2 renderer of <see cref="Scene3D"/>; <see cref="GpuRenderer3D"/> is the WebGPU one.</summary>
+public sealed class Renderer3D : IRenderer3D
 {
     private const string Vertex = """
         #version 300 es
@@ -531,6 +532,15 @@ public sealed class Renderer3D
     }
 
     public GlContext Gl => _gl;
+
+    public string Backend => "webgl2";
+    public int Width => _gl.Width;
+    public int Height => _gl.Height;
+
+    /// <summary>WebGL frees a canvas's resources with the canvas.</summary>
+    public void Dispose()
+    {
+    }
 
     /// <summary>Forgets a mesh's GPU buffers (after editing its arrays).</summary>
     public void Invalidate(Mesh mesh) => _buffers.Remove(mesh);

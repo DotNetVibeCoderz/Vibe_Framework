@@ -90,22 +90,11 @@ public static class Callbacks
     }
 }
 
-/// <summary>Timers on the browser's event loop. <c>Task.Delay</c> is routed here.</summary>
+/// <summary>Timers on the browser's event loop. <c>Task.Delay</c> waits on the same loop.</summary>
 public static class Scheduler
 {
-    /// <summary>What <c>Task.Delay(ms)</c> becomes in the browser.</summary>
-    public static Task Delay(int milliseconds)
-    {
-        var tcs = new TaskCompletionSource<bool>();
-        var id = 0;
-        id = Callbacks.Register(_ =>
-        {
-            Callbacks.Unregister(id);
-            tcs.SetResult(true);
-        });
-        Js.Send("timer.set", w => w.BeginObject().Prop("id", id).Prop("ms", milliseconds).Prop("repeat", false).EndObject());
-        return tcs.Task;
-    }
+    /// <summary>The same as <c>Task.Delay(milliseconds)</c>.</summary>
+    public static Task Delay(int milliseconds) => Task.Delay(milliseconds);
 
     /// <summary>Calls <paramref name="action"/> once after a delay. Returns a handle for <see cref="Clear"/>.</summary>
     public static int SetTimeout(Action action, int milliseconds)

@@ -34,6 +34,7 @@ public static class Cli
                 "publish" => await PublishCommand.RunAsync(options),
                 "add" => await AddCommand.RunAsync(options),
                 "info" => await InfoCommand.RunAsync(options),
+                "dap" => await DapCommand.RunAsync(options),
                 _ => Unknown(args[0]),
             };
         }
@@ -71,6 +72,8 @@ public static class Cli
               add <package...>        Add Rustzor packages: ui, fetch, storage, data, signalr, grpc, ...
                                       (or full ids like Rustzor.Browser.Media), at version {Version}.
               info [project]          Versions, packages and the size of the built site.
+              dap                     A Debug Adapter Protocol server on stdin/stdout, for editors:
+                                      launch builds and serves the app; breakpoints stop the page.
 
             [project] is a .csproj or a folder containing one (default: the current folder).
             Docs: https://github.com/DotNetVibeCoderz/Vibe_Framework/tree/main/Rustzor/docs/en

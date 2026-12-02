@@ -124,9 +124,6 @@ public sealed class RenderTreeBuilder
             case MarkupString m:
                 AddMarkupContent(sequence, m.Value);
                 return;
-            case double d:
-                AddContent(sequence, d.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                return;
             default:
                 AddContent(sequence, textContent.ToString());
                 return;
@@ -194,8 +191,10 @@ public sealed class RenderTreeBuilder
             case MulticastDelegate d:
                 AddAttribute(sequence, name, d);
                 return;
-            case double dbl:
-                AddAttribute(sequence, name, dbl.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            // Text is written in the current culture; an attribute is for the
+            // browser, which reads `width="1.5"` and never `1,5`.
+            case double or float or decimal:
+                AddAttribute(sequence, name, ((IFormattable)value).ToString(null, System.Globalization.CultureInfo.InvariantCulture));
                 return;
             default:
                 // EventCallback<T> arrives here when the static type was lost.

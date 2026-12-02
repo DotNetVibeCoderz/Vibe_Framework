@@ -1,0 +1,18 @@
+@page "/errors"
+<h1>Errors</h1>
+<div id="outer">
+    <ErrorBoundary @ref="_boundary">
+        <ChildContent><Thrower /></ChildContent>
+        <ErrorContent Context="e"><b class="caught">@e.Message</b></ErrorContent>
+    </ErrorBoundary>
+</div>
+<button id="recover" @onclick="() => _boundary!.Recover()">Recover</button>
+<div id="start"><ErrorBoundary><ChildContent><BadStart /></ChildContent><ErrorContent Context="e">@e.Message</ErrorContent></ErrorBoundary></div>
+<div id="startlater"><ErrorBoundary><ChildContent><BadStart Async="true" /></ChildContent><ErrorContent Context="e">@e.Message</ErrorContent></ErrorBoundary></div>
+<div id="plain"><ErrorBoundary><BadStart /></ErrorBoundary></div>
+<p id="alive">@_clicks</p><button id="click" @onclick="() => _clicks++">Click</button>
+
+@code {
+    private ErrorBoundary? _boundary;
+    private int _clicks;
+}

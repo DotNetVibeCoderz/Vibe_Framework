@@ -41,9 +41,15 @@
     <Copy SourceFiles="@(_RustzorWebFile)" DestinationFiles="@(_RustzorWebFile->'$(RustzorWebRoot)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 
+  <!-- <RustzorServiceWorker>true</RustzorServiceWorker>: offline, outbox and push for the app. -->
+  <Target Name="RustzorServiceWorkerFile" AfterTargets="Build" DependsOnTargets="RustzorCopyWebRoot"
+          Condition="'$(RustzorServiceWorker)' == 'true' and !Exists('$(RustzorAppWebRoot)service-worker.js')">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)service-worker.js" DestinationFolder="$(RustzorWebRoot)" SkipUnchangedFiles="true" />
+  </Target>
+
   <!-- AOT: Rustzor.Build translates what it can of the app to WebAssembly. -->
   <Target Name="RustzorAotCompile" AfterTargets="Build" DependsOnTargets="RustzorCopyWebRoot" Condition="'$(RustzorAot)' == 'true'">
-    <Exec Command="dotnet &quot;$(RustzorBuildTool)&quot; aot &quot;$(OutDir) &quot; &quot;$(AssemblyName)&quot; &quot;$(IntermediateOutputPath)rustzor-aot &quot;" />
+    <Exec Command="dotnet &quot;$(RustzorBuildTool)&quot; aot &quot;$(OutDir) &quot; &quot;$(AssemblyName)&quot; &quot;$(IntermediateOutputPath)rustzor-aot &quot; &quot;$(RustzorRuntimeDir) &quot;" />
   </Target>
 
   <Target Name="RustzorBundle" AfterTargets="Build" DependsOnTargets="RustzorCopyWebRoot;RustzorAotCompile">

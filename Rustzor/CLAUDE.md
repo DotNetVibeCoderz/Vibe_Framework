@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Rustzor is in preview (`0.1.0-preview.3`). The runtime integration, component model, UI kit, every `Rustzor.Browser.*` library, the four frameworks, the UI and chart integrations, the SignalR and gRPC-Web clients, RustzorAppGen and all thirteen sample apps of `solution-design.md` (plus the API Playground) exist and are tested in Chrome. Phase 5 tooling exists too: the `rustzor` CLI (`src/Rustzor.Cli`), `dotnet new` templates (`src/Rustzor.Templates`), the VS Code extension (`tools/vscode-rustzor`) and the generated package catalog (`docs/catalog`). `PLAN.md` has the roadmap and `Progress.md` what is done and how it was verified.
+Rustzor is in preview (`0.1.0-preview.4`). The runtime integration, component model, UI kit, every `Rustzor.Browser.*` library, the four frameworks, the UI and chart integrations, the SignalR and gRPC-Web clients, RustzorAppGen and all thirteen sample apps of `solution-design.md` (plus the API Playground) exist and are tested in Chrome; the device APIs (Bluetooth, USB, Serial, HID, NFC, sensors, XR) only against mocks, not on hardware. Phase 5 tooling exists too: the `rustzor` CLI (`src/Rustzor.Cli`), `dotnet new` templates (`src/Rustzor.Templates`), the VS Code extension (`tools/vscode-rustzor`) and the generated package catalog (`docs/catalog`). `PLAN.md` has the roadmap and `Progress.md` what is done and how it was verified.
 
 The original brief is `Rustzor.txt` (Indonesian) and the design is `solution-design.md`.
 
@@ -15,6 +15,14 @@ bash scripts/build-runtime.sh               # RustNetRuntime -> src/Rustzor.Sdk/
 dotnet build src/Rustzor.Build -c Release   # bundler + AOT compiler that the build targets invoke
 dotnet build Rustzor.slnx                   # everything: libraries, samples, playground server
 node tools/dev/serve.mjs <wwwroot> <port>   # static server with SPA fallback
+node tools/e2e/samples.mjs --config Release [name...]       # build output of every sample served and checked (its script, else pages.mjs)
+node tools/e2e/components.mjs --config Release              # tests/ComponentsSmoke: forms, validation, Virtualize, sections, routes
+node tools/e2e/browser-apis.mjs --config Release            # tests/BrowserSmoke: every Rustzor.Browser.* library, device APIs against mocks
+bash tests/bcl.sh                           # tests/BclCheck on .NET and rustzor.wasm: identical output
+bash tests/aot.sh                           # tests/AotBench on .NET, interpreted and AOT-compiled: identical output, times
+node tools/e2e/graphics.mjs --config Release # tests/FrameworksSmoke /renderers: Scene3D on WebGPU and WebGL 2, pixels compared
+node tools/e2e/hotreload.mjs                # rustzor serve keeps state across a rebuild (tests/HotReloadSmoke)
+node tools/e2e/debug.mjs                    # rustzor dap driven as an editor would: breakpoints, stack, variables, stepping
 node tools/e2e/pages.mjs <base> <outdir> "" route2 route3   # render routes, screenshot, fail on console errors
 node tools/e2e/probe.mjs <url> [shot.png] '<steps json>'    # click/fill/type/press/drag/eval/shot/goto/dump
 node tools/e2e/meet.mjs <base>              # the video-call sample: two tabs call each other (RZ_FAKE_MEDIA=1 gives probe/pages fake devices)
@@ -39,6 +47,9 @@ The browser tools need `npm ci` in `tools/e2e` and Chrome (`CHROME_PATH` if not 
 ## Where things are
 
 - `runtime/rustzor-wasm`: the browser seam over RustNetRuntime. `js/rustzor.js`: loader, core ops, DOM patcher (copied into the SDK by `build-runtime.sh`).
+- `src/Bcl`: managed class library parts (`Rustzor.Bcl.*`: Json, Http, Annotations, Expressions), staged with the runtime by `build-runtime.sh`; the bundler ships the ones an app uses.
+- `src/Rustzor.Build/Aot`: the AOT compiler (IL to a WebAssembly module working in the runtime's memory; `runtime/rustzor-wasm/src/aot.rs` is the other half, `aot-layout.txt` the contract between them).
+- `tests/`: `AotBench`, `BclCheck`, `BrowserSmoke`, `ComponentsSmoke`, and `node/run-dll.mjs` (runs DLLs on rustzor.wasm under Node; `RZ_AOT=<dir>` installs an AOT module, `RZ_STATS=1` prints counters).
 - `src/`: `Rustzor.Core`, `Rustzor.Components` (assembly name `Microsoft.AspNetCore.Components`, package `Rustzor.Components`), `Rustzor.UI`, `Rustzor.Build`, `Rustzor.Sdk`, and `Browser/`, `Frameworks/`, `Integrations/`, `Net/`.
 - `samples/`: Crm, Erp, Pos, Dashboard, Chat, Meet (video calls), Rupa (design tool), KamarGelap (photo editor), Siaga (GIS flood map), Tilik (CAD design review), Loket (AI front-desk assistant), Galasin (multiplayer 3D gobak sodor), Bening (water treatment plant digital twin), ApiPlayground (Client + ASP.NET Core Server).
 - `tools/RustzorAppGen` (Avalonia + Semantic Kernel), `tools/e2e`, `tools/dev`.

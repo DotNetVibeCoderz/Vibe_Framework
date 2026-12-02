@@ -1,0 +1,29 @@
+@page "/lists"
+<h1>Lists</h1>
+<div id="rows" style="height:300px;overflow:auto">
+    <Virtualize Items="_items" ItemSize="20" OverscanCount="3">
+        <div class="row" style="height:20px">@context</div>
+    </Virtualize>
+</div>
+<button id="fewer" @onclick="() => _items = _items.Take(3).ToList()">Fewer</button>
+<div id="loaded" style="height:300px;overflow:auto">
+    <Virtualize ItemsProvider="Load" ItemSize="30" OverscanCount="2" TItem="string">
+        <ItemContent><div class="row" style="height:30px">@context</div></ItemContent>
+        <Placeholder><div class="wait" style="height:30px">@context.Index...</div></Placeholder>
+    </Virtualize>
+</div>
+<div id="none"><Virtualize Items="_none"><ItemContent>@context</ItemContent><EmptyContent>Nothing</EmptyContent></Virtualize></div>
+<p id="asked">@_asked</p>
+
+@code {
+    private List<int> _items = Enumerable.Range(0, 100000).ToList();
+    private readonly List<int> _none = new();
+    private int _asked;
+
+    private async ValueTask<ItemsProviderResult<string>> Load(ItemsProviderRequest request)
+    {
+        _asked++;
+        await Task.Delay(50, request.CancellationToken);
+        return new(Enumerable.Range(request.StartIndex, request.Count).Select(i => "item " + i), 5000);
+    }
+}

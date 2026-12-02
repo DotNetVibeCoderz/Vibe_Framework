@@ -61,6 +61,23 @@ Sensors, Gamepad, Media, Audio, Video.
 | VS Code extension | Commands for new project, serve and publish; snippets for Razor and interop. **Done** (`tools/vscode-rustzor`, on the Marketplace as `GravicodeStudios.rustzor`) |
 | Marketplace | A catalog page listing every Rustzor package with its install command. **Done** (`docs/catalog/index.html`, `docs/*/packages.md`, generated) |
 
+## Phase 6: hardening and the gaps left by the design
+
+In this order. An item is marked **Done** only when `Progress.md` says how it was verified.
+
+| # | Deliverable | Notes |
+| --- | --- | --- |
+| 6.1 | Sample e2e scripts in CI | **Done** (2026-12-02; the workflow has not run on GitHub yet). One runner that builds, serves and checks every sample |
+| 6.2 | Move the RustNetRuntime pin to a current commit | **Done** (2026-12-03, `1564247`). Every e2e script passes on it; runtime size recorded |
+| 6.3 | Smoke tests for the browser libraries nothing exercises | **Done** (2026-12-02). Workers, Notifications, Push, BackgroundSync, OffscreenCanvas, Video, Sensors, WebGPU, WebXR, Bluetooth, USB, Serial, HID, NFC. Device APIs run against mocks and the docs say "not tested on hardware" |
+| 6.4 | Missing components | **Done** (2026-12-02). `DataAnnotationsValidator`, `InputRadio(Group)`, `InputFile`, `Virtualize`, `HeadContent`/`HeadOutlet`, `SectionOutlet`/`SectionContent`, `ValidationMessage For`, route constraints |
+| 6.5 | Missing runtime APIs | **Done** (2026-12-02). `CancelAfter`, `System.Text.Json` (`JsonSerializer`), `HttpClient` over fetch, `id-ID` and other cultures |
+| 6.6 | Release `0.1.0-preview.4` | **Done** (2026-12-03) |
+| 6.7 | Wider AOT | **Done** (2026-12-02). Static fields, strings, instance methods, structs, objects; in the runtime's memory |
+| 6.8 | WebGPU renderer in `Rustzor.Graphics` | **Done** (2026-12-03). WebGL 2 stays as the fallback |
+| 6.9 | Hot reload that keeps state | **Done** (2026-12-03) |
+| 6.10 | C# debugging, Visual Studio and Rider extensions | Debugging **done** (2026-12-03): `rustzor dap`, VS Code. Visual Studio and Rider: documented setups only, no extensions, not run |
+
 ## Supporting tool: RustzorAppGen
 
 A desktop code editor built with Avalonia UI (`tools/RustzorAppGen`) whose AI
