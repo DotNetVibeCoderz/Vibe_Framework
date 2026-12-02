@@ -26,9 +26,10 @@ Newest first. Each entry says what was built and how it was checked.
   `rustzor dap` from the plugin and completes `initialize`; a whole session there
   hangs, because LSP4IJ connects under a modal progress on the thread the test holds,
   so that test was not kept. **Not run to a breakpoint in Rider or IntelliJ IDEA.**
-  Not on the JetBrains Marketplace yet: a new plugin's first version has to be
-  uploaded by hand on the website; later versions go up with `gradle publishPlugin`
-  and the token in `PUBLISH_TOKEN`.
+  On the JetBrains Marketplace as `com.gravicode.rustzor`: 0.1.0 uploaded by hand on
+  the website (a new plugin's first version has to be), 0.1.1 by `gradle publishPlugin`
+  with the token in `PUBLISH_TOKEN`; new plugins are reviewed by JetBrains before
+  they are listed.
 - **VS Code extension 0.2.0** is on the Marketplace.
 - `RUSTZOR_DAP_LOG=<file>`: `rustzor dap` writes every message both ways to the file.
 

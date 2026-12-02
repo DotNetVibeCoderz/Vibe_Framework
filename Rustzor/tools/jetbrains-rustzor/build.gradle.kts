@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.gravicode.rustzor"
-version = "0.1.0"
+version = "0.1.1"
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(21) }
@@ -41,6 +41,11 @@ intellijPlatform {
         id = "com.gravicode.rustzor"
         name = "Rustzor"
         version = project.version.toString()
+        changeNotes = """
+            <p><b>0.1.1</b>: the first version published from the build (gradle publishPlugin); no change in behaviour.</p>
+            <p><b>0.1.0</b>: a Rustzor server for LSP4IJ's Debug Adapter Protocol support: rustzor dap over stdio,
+            ready at once, with the project folder filled into the launch configuration.</p>
+        """.trimIndent()
         ideaVersion {
             sinceBuild = "242"
             untilBuild = provider { null }

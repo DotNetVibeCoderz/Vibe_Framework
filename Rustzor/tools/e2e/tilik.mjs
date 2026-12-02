@@ -60,6 +60,8 @@ await page.goto(base + "/");
 await ready();
 const partCount = await page.evaluate(() => globalThis.__tk.M.parts.length);
 check("the model loads with every part", partCount === meshNodes.length && partCount === 36, `${partCount} parts drawn, ${meshNodes.length} meshes in the file`);
+// A machine without a GPU renders the tree a frame or two after the model.
+await page.waitForFunction(() => document.querySelector(".tk-count")?.textContent.trim() === "36 parts", null, { timeout: 15000 }).catch(() => {});
 check("the tree counts the parts", (await page.textContent(".tk-count")).trim() === "36 parts");
 const loadMs = await page.evaluate(() => globalThis.__tk.stats.loadMs);
 check("the GLB loads quickly", timing(loadMs < 3000), `${Math.round(loadMs)} ms from fetch to first frame`);
@@ -68,7 +70,7 @@ check("the GLB loads quickly", timing(loadMs < 3000), `${Math.round(loadMs)} ms 
 const breather = await visiblePoint("Breather");
 check("the breather is visible from the opening view", !!breather);
 await page.mouse.click(breather.x, breather.y);
-await page.waitForTimeout(200);
+await page.waitForFunction(() => document.querySelector(".tk-part-name")?.textContent.trim() === "Breather", null, { timeout: 15000 }).catch(() => {});
 check("a click on the breather selects it", (await page.textContent(".tk-part-name")).trim() === "Breather");
 check("the tree opens the branch and marks the row", (await row("Breather").getAttribute("class")).includes("sel") && (await row("Accessories").getAttribute("aria-expanded")) === "true");
 const sel = await page.evaluate(() => [...globalThis.__tk.M.selected]);

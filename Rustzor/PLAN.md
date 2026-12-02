@@ -76,7 +76,7 @@ In this order. An item is marked **Done** only when `Progress.md` says how it wa
 | 6.7 | Wider AOT | **Done** (2026-12-02). Static fields, strings, instance methods, structs, objects; in the runtime's memory |
 | 6.8 | WebGPU renderer in `Rustzor.Graphics` | **Done** (2026-12-03). WebGL 2 stays as the fallback |
 | 6.9 | Hot reload that keeps state | **Done** (2026-12-03) |
-| 6.10 | C# debugging, Visual Studio and Rider extensions | **Done** (2026-12-03): `rustzor dap`; VS Code and Visual Studio extensions tested in the editors and on the Marketplace; the Rider/IntelliJ plugin built, unit-tested and verified, not run to a breakpoint in Rider, first Marketplace upload by hand |
+| 6.10 | C# debugging, Visual Studio and Rider extensions | **Done** (2026-12-03): `rustzor dap`; VS Code and Visual Studio extensions tested in the editors and on the Marketplace; the Rider/IntelliJ plugin built, unit-tested, verified and on the JetBrains Marketplace (0.1.1), not run to a breakpoint in Rider |
 
 ## Supporting tool: RustzorAppGen
 
