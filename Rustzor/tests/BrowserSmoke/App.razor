@@ -226,14 +226,18 @@
         Equal(true, error?.StartsWith("WGSL:") == true, "a shader error is reported: " + error);
         using var canvas = await ShaderCanvas.CreateAsync(_shader, "@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return vec4f(0.0, u.p[0].x, 0.0, 1.0); }");
         canvas.Draw(0, 0, 0, 1f);
-        Equal("0,255,0,255", Js.Call("js.eval", Js.Args("code", "mocks.pixelOf(document.getElementById('shader'))")).AsString(), "shader pixel");
+        var drawn = Js.Call("js.eval", Js.Args("code", "mocks.gpuDraws")).AsBool();
+        if (drawn) Equal("0,255,0,255", Js.Call("js.eval", Js.Args("code", "mocks.pixelOf(document.getElementById('shader'))")).AsString(), "shader pixel");
         using var still = await ShaderCanvas.CreateAsync(_shader, "@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return vec4f(0.0, 0.0, 1.0, 1.0); }");
         still.Draw(0);
-        return $"{info.Vendor} {info.Architecture} {info.Description}".Trim();
+        return $"{info.Vendor} {info.Architecture} {info.Description}".Trim() + (drawn ? "" : " (shader canvas drawn, not read back: this browser cannot read a WebGPU canvas)");
     }
+
+    private static bool NoWebGl2 => !Js.Call("js.eval", Js.Args("code", "mocks.hasWebGl2")).AsBool();
 
     private async Task<string> XrPoses()
     {
+        if (NoWebGl2) return "SKIPPED: no WebGL 2 here, which a WebXR session needs";
         Equal(true, await Xr.IsSessionSupportedAsync("immersive-vr"), "supported");
         var poses = 0;
         XrPose last = default;
@@ -252,6 +256,7 @@
 
     private async Task<string> XrDrawn()
     {
+        if (NoWebGl2) return "SKIPPED: no WebGL 2 here";
         var gl = GlContext.FromElement(_gl, xrCompatible: true);
         XrFrame? frame = null;
         using var session = await Xr.StartAsync("immersive-vr", gl.Handle, (XrFrame f) =>

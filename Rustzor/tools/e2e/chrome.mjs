@@ -15,10 +15,14 @@ export const fakeMediaArgs = [
 // without failing on them: a CI machine has no GPU and shares its cores.
 export const timing = (ok) => ok || process.env.RZ_TIMING === "report";
 
+// A Linux CI machine has no GPU: Chrome draws WebGL with SwiftShader only when
+// asked to (since Chrome 137).
+export const softwareGpuArgs = process.platform === "linux" ? ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] : [];
+
 export function launch() {
   return chromium.launch({
     executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: true,
-    args: process.env.RZ_FAKE_MEDIA ? fakeMediaArgs : [],
+    args: [...softwareGpuArgs, ...(process.env.RZ_FAKE_MEDIA ? fakeMediaArgs : [])],
   });
 }

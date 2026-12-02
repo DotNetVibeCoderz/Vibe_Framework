@@ -38,7 +38,7 @@ const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
   headless: true,
-  args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--autoplay-policy=no-user-gesture-required"],
+  args: ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--autoplay-policy=no-user-gesture-required", ...(process.platform === "linux" ? ["--use-angle=swiftshader"] : [])],
 });
 const context = await browser.newContext({ permissions: ["notifications", "background-sync", "accelerometer", "gyroscope", "magnetometer"] });
 await context.addInitScript(() => {
@@ -237,6 +237,24 @@ await page.evaluate(async () => {
   await stopped;
   mocks.clip = URL.createObjectURL(new Blob(parts, { type: mimeType }));
   mocks.hasGpu = !!(await navigator.gpu?.requestAdapter());
+  mocks.hasWebGl2 = !!document.createElement("canvas").getContext("webgl2");
+  // Whether what WebGPU draws on a canvas can be read back here: not on every
+  // machine without a GPU.
+  mocks.gpuDraws = false;
+  if (mocks.hasGpu) {
+    try {
+      const dev = await (await navigator.gpu.requestAdapter()).requestDevice();
+      const c = Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
+      const ctx = c.getContext("webgpu");
+      ctx.configure({ device: dev, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: "premultiplied" });
+      const enc = dev.createCommandEncoder();
+      enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 1, b: 0, a: 1 } }] }).end();
+      dev.queue.submit([enc.finish()]);
+      mocks.gpuDraws = mocks.pixelOf(c) === "0,255,0,255";
+    } catch {
+      mocks.gpuDraws = false;
+    }
+  }
 });
 
 await page.click("#run");
